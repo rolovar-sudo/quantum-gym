@@ -55,13 +55,13 @@ if ($n >= TOPE_DIARIO) fallo(429, 'Llegaste al máximo de análisis de hoy');
 // --- Llamar a Claude ---
 if (!preg_match('#^data:(image/(jpeg|png|webp));base64,(.+)$#', $img, $m)) fallo(400, 'Formato de imagen no válido');
 $sistema = 'Eres un nutricionista. Estimas el contenido de una comida a partir de una foto. Responde SOLO con JSON válido, sin texto extra, con estas claves: '
-  . '"nombre" (descripción breve en español, máx. 60 caracteres), "kcal" (número entero), "proteina_g" (número), "carbohidratos_g" (número), "grasa_g" (número), '
-  . '"confianza" ("alta", "media" o "baja") y "nota" (una frase en español sobre qué supusiste, por ejemplo tamaño de porción). Si no es comida, devuelve {"error":"no es comida"}.';
+  . '"nombre" (descripción breve in English, max 60 characters), "kcal" (número entero), "proteina_g" (número), "carbohidratos_g" (número), "grasa_g" (número), '
+  . '"confianza" ("alta", "media" o "baja") y "nota" (one sentence in English on what you assumed, e.g. portion size). Si no es comida, devuelve {"error":"no es comida"}.';
 $body = [
   'model' => MODELO, 'max_tokens' => 400, 'system' => $sistema,
   'messages' => [[ 'role' => 'user', 'content' => [
     ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $m[1], 'data' => $m[3]]],
-    ['type' => 'text', 'text' => 'Estima esta comida.' . (!empty($in['pista']) ? ' Pista de la persona: ' . mb_substr($in['pista'], 0, 120) : '')]
+    ['type' => 'text', 'text' => 'Estimate this meal.' . (!empty($in['pista']) ? ' Hint from the person: ' . mb_substr($in['pista'], 0, 120) : '')]
   ]]]
 ];
 $ch = curl_init('https://api.anthropic.com/v1/messages');
