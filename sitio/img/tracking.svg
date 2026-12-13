@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400">
+<defs>
+<radialGradient id="bg" cx="70%" cy="40%" r="80%"><stop offset="0" stop-color="#16305A"/><stop offset="1" stop-color="#070C16"/></radialGradient>
+<linearGradient id="gl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1B2436"/><stop offset="1" stop-color="#0B0F18"/></linearGradient>
+<linearGradient id="ln" x1="0" x2="1"><stop offset="0" stop-color="#144F8F"/><stop offset="1" stop-color="#1FB3FB"/></linearGradient>
+</defs>
+<rect width="600" height="400" fill="url(#bg)"/>
+<!-- trend line -->
+<polyline points="250,120 300,110 350,128 400,96 450,104 500,78 560,70" fill="none" stroke="url(#ln)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/>
+<g fill="#1FB3FB"><circle cx="500" cy="78" r="6"/><circle cx="560" cy="70" r="7"/></g>
+<!-- scale in perspective -->
+<g transform="translate(420 270)">
+ <path d="M-170 -40 L150 -60 L190 60 L-150 90Z" fill="#000" opacity=".35" transform="translate(10 14)"/>
+ <path d="M-170 -40 L150 -60 L190 60 L-150 90Z" fill="url(#gl)" stroke="#3A4A66" stroke-width="3"/>
+ <g fill="#C9B27A" opacity=".85">
+  <path d="M-150 -30 L-95 -34 L-85 0 L-140 5Z"/><path d="M-135 30 L-75 25 L-62 72 L-122 78Z"/>
+  <path d="M95 -50 L140 -53 L155 -20 L108 -16Z"/><path d="M118 10 L165 6 L178 48 L130 52Z"/>
+ </g>
+ <rect x="-40" y="-12" width="96" height="40" rx="6" fill="#06101E" stroke="#1FB3FB" stroke-width="2"/>
+ <text x="8" y="16" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="24" fill="#7FD3FF">82.4</text>
+</g>
+</svg>

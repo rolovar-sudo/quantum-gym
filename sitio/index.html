@@ -107,7 +107,7 @@ label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .list button.li{display:flex;width:100%;text-align:left;padding:10px 12px;background:var(--card);margin:6px 0;align-items:center;gap:8px}
 a{color:var(--blue)}
-.hc{position:relative;display:block;width:100%;text-align:left;min-height:168px;border-radius:20px;overflow:hidden;margin:14px 0;padding:18px;border:1px solid var(--line);background:#0B1424 center/cover no-repeat;background-blend-mode:normal,luminosity;color:#F2EFE7}
+.hc{position:relative;display:block;width:100%;text-align:left;min-height:168px;border-radius:20px;overflow:hidden;margin:14px 0;padding:18px;border:1px solid var(--line);background:#0B1424 right center/cover no-repeat;color:#F2EFE7}
 .hc::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,rgba(7,12,22,.95) 35%,rgba(7,12,22,.35));z-index:0}
 .hc>*{position:relative;z-index:1}
 .hc h2{margin:0 0 4px;font-size:28px}
@@ -775,13 +775,13 @@ function rHome(){
   const T=nTargets();const ms=mealList(today());const pr=ms.reduce((x,m)=>x+(m.prot||0),0);
   const b=bodyList().filter(x=>x.weight!=null);const lb=b[b.length-1];const ref=lb?[...b].reverse().find(x=>daysBetween(x.date,lb.date)>=28)||b[0]:null;
   const dw=lb&&ref&&ref!==lb?lb.weight-ref.weight:null;
-  const bg=i=>`background-image:url(img/${i}.webp);background-color:#0B2F66`;
+  const bg=i=>`background-image:url(img/${i});background-color:#0B2F66`;
   let h=syncNote();
   const vp=people[viewUid]||profile||{};
   h+=`<div class="row" style="margin-top:16px">${avatar(vp,64)}<div class="sp"><b style="font:700 22px 'Space Grotesk',sans-serif">${esc(vp.name||'')}</b><br><span class="muted">${new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}</span></div>${readOnly()?'':'<button class="ghost" id="editProf">Edit</button>'}</div>`;
-  h+=`<button class="hc" data-tab="hoy" style="${bg('sentadilla-1')}"><h2>Workout</h2><small>${a?'Session in progress: '+esc(a.dayName||''):nx?'Up next: '+esc(nx.name):'Strength, cardio and tennis'}</small><div class="k">${wk.str} / ${S.config.goalStrength}</div><small>strength sessions this week · ${wk.sets} sets</small><span class="go">Open ›</span></button>`;
-  h+=`<button class="hc" data-tab="nutri" style="${bg('flexiones-0')}"><h2>Nutrition</h2><small>${ms.length} meal${ms.length===1?'':'s'} logged today</small><div class="k">${kg(Math.round(pr))}${T.prot?' / '+T.prot:''} g</div><small>protein today</small><span class="go">Open ›</span></button>`;
-  h+=`<button class="hc" data-tab="track" style="${bg('talones-1')}"><h2>Tracking</h2><small>${lb?'Last weigh-in: '+esc(fmtD(lb.date)):'Starfit scale'}</small><div class="k">${lb?kg(lb.weight)+' kg':'—'}</div><small>${dw!=null?`${dw>0?'+':''}${kg(Math.round(dw*10)/10)} kg since ${esc(fmtD(ref.date))}`:lb&&lb.fat!=null?'body fat '+kg(lb.fat)+' %':'log your first weight'}</small><span class="go">Open ›</span></button>`;
+  h+=`<button class="hc" data-tab="hoy" style="${bg('sentadilla-1.webp')};background-blend-mode:luminosity"><h2>Workout</h2><small>${a?'Session in progress: '+esc(a.dayName||''):nx?'Up next: '+esc(nx.name):'Strength, cardio and tennis'}</small><div class="k">${wk.str} / ${S.config.goalStrength}</div><small>strength sessions this week · ${wk.sets} sets</small><span class="go">Open ›</span></button>`;
+  h+=`<button class="hc" data-tab="nutri" style="${bg('nutrition.svg')}"><h2>Nutrition</h2><small>${ms.length} meal${ms.length===1?'':'s'} logged today</small><div class="k">${kg(Math.round(pr))}${T.prot?' / '+T.prot:''} g</div><small>protein today</small><span class="go">Open ›</span></button>`;
+  h+=`<button class="hc" data-tab="track" style="${bg('tracking.svg')}"><h2>Tracking</h2><small>${lb?'Last weigh-in: '+esc(fmtD(lb.date)):'Starfit scale'}</small><div class="k">${lb?kg(lb.weight)+' kg':'—'}</div><small>${dw!=null?`${dw>0?'+':''}${kg(Math.round(dw*10)/10)} kg since ${esc(fmtD(ref.date))}`:lb&&lb.fat!=null?'body fat '+kg(lb.fat)+' %':'log your first weight'}</small><span class="go">Open ›</span></button>`;
   $('#v-home').innerHTML=h;
 }
 
