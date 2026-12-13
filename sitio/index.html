@@ -306,7 +306,32 @@ function loadPeople(){
   pUnsubs.push(fs.collection('users').onSnapshot(snap=>{people={};snap.docs.forEach(d=>{people[d.id]=d.data()});drawWho();if(tab==='ajus')render()},()=>{}));
   pUnsubs.push(fs.collection('invites').onSnapshot(snap=>{invites={};snap.docs.forEach(d=>{invites[d.id]=d.data()});if(tab==='ajus')render()},()=>{}));
 }
-let invites={},pUnsubs=[];
+let invites={},pUnsubs=[],iUnsub=null;
+// Apple Health: el Atajo del iPhone deja los pesajes en scaleInbox/{token}; aquí pasan al registro de la persona.
+function watchInbox(){
+  if(iUnsub){try{iUnsub()}catch(e){}iUnsub=null}
+  const tk=profile&&profile.scaleToken;if(!tk||!me)return;
+  iUnsub=fs.collection('scaleInbox').doc(tk).collection('items').onSnapshot(snap=>{
+    snap.docs.forEach(d=>{const x=d.data();if(!x||!x.weight)return;
+      const o={id:'hk-'+(x.date||today()),date:x.date||today(),t:x.t||Date.now(),src:'health'};
+      ['weight','fat','lean','bmi'].forEach(k=>{if(typeof x[k]==='number')o[k]=x[k]});
+      uref(me).collection('body').doc(o.id).set(o,{merge:true}).then(()=>d.ref.delete()).catch(e=>console.error(e));
+    });
+  },e=>console.error(e));
+}
+async function newScaleToken(){
+  const a=new Uint8Array(32);crypto.getRandomValues(a);
+  const ch='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  const tk=[...a].map(b=>ch[b%ch.length]).join('');
+  try{
+    await fs.collection('scaleTokens').doc(tk).set({uid:me,at:Date.now()});
+    const old=profile.scaleToken;
+    await uref(me).set({scaleToken:tk},{merge:true});
+    profile={...profile,scaleToken:tk};people[me]=profile;
+    if(old)fs.collection('scaleTokens').doc(old).delete().catch(()=>{});
+    watchInbox();toast('New token ready');render();
+  }catch(e){console.error(e);toast('Could not create the token: '+(e.code||'error'))}
+}
 function drawWho(){
   const w=$('#who');if(!w)return;
   if(!me){w.innerHTML='';return}
@@ -359,7 +384,7 @@ async function connect(){
     me=user.uid;meEmail=(user.email||'').toLowerCase();
     profile=await ensureProfile(user);
     if(!profile){showLogin(`<b>${esc(meEmail)}</b> has no invitation yet. Ask the app admin to invite you, then sign in again.`);auth.signOut();return}
-    people={[me]:profile};hideLogin();watch(me);loadPeople();drawWho();
+    people={[me]:profile};hideLogin();watch(me);loadPeople();drawWho();watchInbox();
   });
 }
 
@@ -455,7 +480,7 @@ function rHoy(){
     h+=`<h2>What are you training today?</h2><div class="grid">`+days().map(d=>{
       const last=sessList().filter(s=>s.dayId===d.id).pop();
       return `<button class="day ${d.id===next?'next':''}" data-start="${esc(d.id)}"><h3>${esc(d.name)}</h3><small>${d.id===next?'Up next · ':''}${last?'Last: '+fmtD(last.date):esc(d.hint||'')}</small></button>`}).join('')
-      +`<button class="day" data-start="_libre"><h3>Free</h3><small>Pick your exercises</small></button></div>`;
+      +`<button class="day" data-start="_libre"><h3>Mix & match</h3><small>Any muscle groups, your pick</small></button></div>`;
     h+=`<div class="two"><button class="big alt" id="logAct">Tennis or cardio</button><button class="big alt" id="logBody">Weight & body comp</button></div>`;
     const recent=[...sessList().filter(s=>s.end).map(s=>({d:s.date,t:s.dayName,x:`${(s.sets||[]).filter(x=>!x.warm).length} sets`})),...actList().map(x=>({d:x.date,t:(ACT.find(t=>t[0]===x.type)||[0,'Activity'])[1],x:`${x.min} min`}))].sort((a,b)=>a.d<b.d?1:-1).slice(0,4);
     if(recent.length)h+=`<h2>Recent days</h2>`+recent.map(r=>`<div class="row muted" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${fmtD(r.d)}</span><b style="color:var(--ink)">${esc(r.t)}</b><span class="sp"></span><span>${esc(r.x)}</span></div>`).join('');
@@ -463,7 +488,7 @@ function rHoy(){
     const ids=[...new Set([...(a.exIds||[]),...(a.sets||[]).map(x=>x.ex)])];
     h+=ids.map(id=>{const e=all[id];if(!e)return'';const done=(a.sets||[]).filter(x=>x.ex===id&&!x.warm);const sg=suggest(id);
       return `<button class="ex" data-ex="${esc(id)}">${IMG.has(id)?`<img class="thumb" src="img/${id}-0.webp" alt="">`:''}<div class="sp"><div class="n">${esc(e.name)}</div><div class="s">${done.length?done.map(x=>kg(x.w)+'×'+x.r).join(' · '):(sg.first?'First time':'Target: '+esc(sg.txt))}</div><div class="dots">${[0,1,2].map(i=>`<i class="${i<done.length?'on':''}"></i>`).join('')}</div></div>${sg.up&&!done.length?'<span class="tag up">Go up</span>':''}${e.kind==='C'?'<span class="tag c">C</span>':'<span class="tag">A</span>'}</button>`}).join('');
-    h+=`<button class="big alt" id="addEx">+ Add exercise</button><button class="big" id="finish">Finish session</button><button class="ghost" id="cancelS" style="width:100%">Discard session</button>`;
+    h+=`<button class="big alt" id="addEx">+ Add exercise (any muscle group)</button><button class="big" id="finish">Finish session</button><button class="ghost" id="cancelS" style="width:100%">Discard session</button>`;
   }
   $('#v-hoy').innerHTML=h;
 }
@@ -573,10 +598,14 @@ function rAjus(){
     h+=`<h2>Family & users</h2><div class="list">${ppl.map(([id,p])=>`<button class="li" data-view="${esc(id)}"><span class="sp"><b>${esc(p.name||p.email)}</b><br><span class="muted">${esc(p.email)}</span></span><span class="muted">${id===me?'you':'view progress ›'}</span></button>`).join('')}${inv.map(([e,v])=>`<div class="row muted" style="padding:8px 12px">${esc(v.name||e)} · ${esc(e)} · invitation sent <span class="sp"></span><button class="ghost" data-resend="${esc(e)}">Resend</button></div>`).join('')}</div>
     <form id="invF"><div class="two"><div><label for="invN">Name</label><input id="invN" required placeholder="e.g. Mateo"></div><div><label for="invE">Email</label><input id="invE" type="email" required></div></div><button class="big" type="submit">Invite and send link</button></form>`;
   }
+  {const tk=profile&&profile.scaleToken;
+  h+=`<h2>Scale · Apple Health (iPhone)</h2><p class="muted">Starfit writes your weigh-ins to Apple Health. An iPhone Shortcut sends them here every day. Your personal token links the Shortcut to your profile only.</p>`+
+  (tk?`<label>Your token</label><div class="row"><input readonly value="${esc(tk)}" style="font-family:monospace;font-size:13px" class="sp"><button class="ghost" data-copy="${esc(tk)}">Copy</button></div><label>Address (URL)</label><div class="row"><input readonly value="${location.origin}/bascula.php" class="sp" style="font-size:13px"><button class="ghost" data-copy="${location.origin}/bascula.php">Copy</button></div><button class="ghost" id="newTk">Generate a new token</button><p class="muted">A new token disables the old one; paste it into the Shortcut again.</p>`:`<button class="big" id="newTk">Create my token</button>`);}
   h+=`<h2>Weekly goals</h2><div class="two"><div><label for="gS">Strength sessions</label><input id="gS" type="number" min="1" max="7" value="${c.goalStrength}"></div><div><label for="gC">Cardio & tennis</label><input id="gC" type="number" min="0" max="7" value="${c.goalCardio}"></div></div>`;
   h+=`<p class="muted">The plan calls for 3 strength and 3 cardio sessions; start with 2 strength. Tennis counts as moderate or intense cardio.</p>`;
   h+=`<h2>Rest between sets</h2><div class="two"><div><label for="rC">Compound (seconds)</label><input id="rC" type="number" step="15" value="${c.restC}"></div><div><label for="rA">Isolation (seconds)</label><input id="rA" type="number" step="15" value="${c.restA}"></div></div><p class="muted">Book: 3–5 min for compound, 90 s–3 min for isolation (p. 148).</p>`;
-  h+=`<h2>Routine</h2>`+days().map((d,di)=>`<div class="hist"><div class="row"><b>${esc(d.name)}</b><span class="muted">${esc(d.hint||'')}</span><span class="sp"></span><button class="ghost" data-addto="${di}">+ Exercise</button></div><div class="list">${d.ex.map((id,i)=>all[id]?`<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line)"><span class="sp">${esc(all[id].name)}</span><button class="ghost" data-up="${di}:${i}" aria-label="Move up">↑</button><button class="ghost" data-rm="${di}:${i}" aria-label="Remove">✕</button></div>`:'').join('')}</div></div>`).join('');
+  h+=`<h2>Routine</h2>`+days().map((d,di)=>`<div class="hist"><div class="row"><b>${esc(d.name)}</b><span class="muted">${esc(d.hint||'')}</span><span class="sp"></span><button class="ghost" data-ren="${di}" aria-label="Rename">✎</button><button class="ghost" data-deld="${di}" aria-label="Delete day">🗑</button><button class="ghost" data-addto="${di}">+ Exercise</button></div><div class="list">${d.ex.map((id,i)=>all[id]?`<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line)"><span class="sp">${esc(all[id].name)}</span><button class="ghost" data-up="${di}:${i}" aria-label="Move up">↑</button><button class="ghost" data-rm="${di}:${i}" aria-label="Remove">✕</button></div>`:'').join('')}</div></div>`).join('');
+  h+=`<p class="muted">Each day can mix any muscle groups. Progression is tracked per exercise, so mixing never resets it.</p><button class="big" id="newDay">+ New day</button>`;
   h+=`<button class="big alt" id="resetDays">Restore default routine</button>`;
   h+=`<h2>Exercises</h2><p class="muted">Tap one to adjust its rep range and weight step. Rule: when you hit the top of the range with clean form, the app suggests adding the step.</p><div class="list">`+Object.values(all).filter(e=>!e.archived).sort((a,b)=>a.group.localeCompare(b.group)||a.name.localeCompare(b.name)).map(e=>`<button class="li" data-edit="${esc(e.id)}"><span class="sp">${esc(e.name)}</span><span class="muted">${esc(e.group)} · ${e.rmin}–${e.rmax} · +${kg(e.inc)}</span></button>`).join('')+`</div><button class="big" id="newEx">+ New exercise</button>`;
   h+=`<p class="credit">Exercise images: Free Exercise DB (public domain).</p>`;
@@ -586,7 +615,7 @@ function rAjus(){
 
 
 /* ---------- Peso y composición corporal ---------- */
-const BF=[['weight','Weight','kg'],['fat','Body fat','%'],['muscle','Muscle mass','kg'],['water','Water','%'],['visceral','Visceral fat','level'],['bone','Bone mass','kg'],['bmr','Basal metabolism','kcal'],['bmi','BMI','']];
+const BF=[['weight','Weight','kg'],['fat','Body fat','%'],['muscle','Muscle mass','kg'],['lean','Lean mass','kg'],['water','Water','%'],['visceral','Visceral fat','level'],['bone','Bone mass','kg'],['bmr','Basal metabolism','kcal'],['bmi','BMI','']];
 function bodySection(){
   const b=bodyList();
   let h=`<h2>Body</h2>`;
@@ -865,7 +894,10 @@ document.addEventListener('click',e=>{
   if(d.dels){confirmBox('Delete this session?','Delete',()=>{const s=S.sessions[d.dels];put('sessions',s.id,{...s,deleted:true});render()});return}
   if(d.delm){const m=S.meals[d.delm];confirmBox('Delete this meal?','Delete',()=>{put('meals',m.id,{id:m.id,date:m.date,deleted:true});render()});return}
   if(d.dela){const a=S.activities[d.dela];put('activities',a.id,{...a,deleted:true});render();return}
+  if(d.copy){navigator.clipboard.writeText(d.copy).then(()=>toast('Copied'),()=>toast('Could not copy'));return}
   if(d.edit){editEx(d.edit);return}
+  if(d.ren!==undefined){const ds=JSON.parse(JSON.stringify(days()));const n=prompt('Day name',ds[+d.ren].name);if(n&&n.trim()){ds[+d.ren].name=n.trim();put('config','config',{...S.config,days:ds});render()}return}
+  if(d.deld!==undefined){confirmBox('Delete this day from the routine? Past sessions stay in history.','Delete',()=>{const ds=JSON.parse(JSON.stringify(days()));ds.splice(+d.deld,1);put('config','config',{...S.config,days:ds});render()});return}
   if(d.addto!==undefined){pickEx('Add to routine',id=>{const ds=JSON.parse(JSON.stringify(days()));ds[+d.addto].ex.push(id);put('config','config',{...S.config,days:ds});render()});return}
   if(d.rm){const [di,i]=d.rm.split(':').map(Number);const ds=JSON.parse(JSON.stringify(days()));ds[di].ex.splice(i,1);put('config','config',{...S.config,days:ds});render();return}
   if(d.up){const [di,i]=d.up.split(':').map(Number);if(!i)return;const ds=JSON.parse(JSON.stringify(days()));const x=ds[di].ex;[x[i-1],x[i]]=[x[i],x[i-1]];put('config','config',{...S.config,days:ds});render();return}
@@ -878,7 +910,7 @@ document.addEventListener('click',e=>{
     case 'nNext':{const x=parseD(nDay||today());x.setDate(x.getDate()+1);nDay=ymd(x)>=today()?null:ymd(x);render();break}
     case 'logBody':case 'logBody2':logBody();break;
     case 'backMe':watch(me);drawWho();render();break;
-    case 'logout':confirmBox('Sign out on this device?','Sign out',()=>{[...unsubs,...pUnsubs].forEach(u=>{try{u()}catch(e){}});unsubs=[];pUnsubs=[];people={};auth.signOut()});break;
+    case 'logout':confirmBox('Sign out on this device?','Sign out',()=>{[...unsubs,...pUnsubs,...(iUnsub?[iUnsub]:[])].forEach(u=>{try{u()}catch(e){}});unsubs=[];pUnsubs=[];people={};auth.signOut()});break;
     case 'addEx':pickEx('Add exercise',id=>{const a=active();if(!a.exIds.includes(id))put('sessions',a.id,{...a,exIds:[...a.exIds,id]});render();openEx(id)});break;
     case 'finish':{const a=active();const n=(a.sets||[]).filter(x=>!x.warm).length;const prs=(a.sets||[]).filter(x=>x.pr).length;
       if(!n){confirmBox('No work sets. Discard the session?','Discard',()=>{put('sessions',a.id,{...a,end:Date.now(),deleted:true});render()});break}
@@ -896,6 +928,8 @@ document.addEventListener('click',e=>{
     case 'restX':clearInterval(restIv);$('#rest').classList.remove('on');break;
     case 'resetDays':confirmBox('Restore the default routine?','Restore',()=>{put('config','config',{...S.config,days:null});render()});break;
     case 'newEx':editEx(null);break;
+    case 'newTk':if(profile&&profile.scaleToken)confirmBox('Create a new token? The current Shortcut stops working until you paste the new one.','Create',newScaleToken);else newScaleToken();break;
+    case 'newDay':{const n=prompt('Name of the new day','Upper + legs');if(n&&n.trim()){const ds=JSON.parse(JSON.stringify(days()));ds.push({id:'d'+uid(),name:n.trim(),hint:'Custom mix',ex:[]});put('config','config',{...S.config,days:ds});render();toast('Day created: add exercises from any group')}break}
     case 'copyJ':{const data=JSON.stringify({exercises:S.exercises,config:S.config,sessions:S.sessions,activities:S.activities,body:S.body});navigator.clipboard.writeText(data).then(()=>toast('Copied to clipboard'),()=>toast('Could not copy'));break}
     case 'impJ':modal(`<h3>Import data</h3><p class="muted">Paste a JSON backup. It is added to what you already have.</p><textarea id="iT" rows="6"></textarea><div class="two" style="margin-top:12px"><button class="big alt" id="iC">Cancel</button><button class="big" id="iS">Import</button></div>`);
       $('#iC').onclick=closeModal;$('#iS').onclick=()=>{try{const o=JSON.parse($('#iT').value);['exercises','sessions','activities','body'].forEach(c=>Object.values(o[c]||{}).forEach(x=>x&&x.id&&put(c,String(x.id),x)));if(o.config)put('config','config',{...S.config,...o.config});closeModal();toast('Imported');render()}catch(err){toast('That text is not valid JSON')}};break;
