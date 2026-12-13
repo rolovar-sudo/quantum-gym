@@ -1,0 +1,39 @@
+rules_version = '2';
+// Reglas de Quantum · Gimnasio.
+// Antes de publicarlas, cambia CORREO_ADMIN por tu correo (en minúsculas).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null && request.auth.token.email_verified == true; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function adminEmail() { return signed() && myEmail() == 'CORREO_ADMIN'; }
+    function isAdmin() {
+      return signed() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    function invited() { return exists(/databases/$(database)/documents/invites/$(myEmail())); }
+
+    // Invitaciones: solo el administrador las crea; cada invitado puede leer la suya.
+    match /invites/{email} {
+      allow read: if signed() && (isAdmin() || email == myEmail());
+      allow write: if isAdmin();
+    }
+
+    // Perfil de cada persona y sus datos (sesiones, ejercicios, actividades, cuerpo, meta/config).
+    match /users/{uid} {
+      allow read: if signed() && (request.auth.uid == uid || isAdmin());
+      allow create: if signed() && request.auth.uid == uid
+        && request.resource.data.email == myEmail()
+        && ((request.resource.data.role == 'admin' && adminEmail())
+            || (request.resource.data.role == 'user' && invited()));
+      allow update: if signed() && request.auth.uid == uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.email == resource.data.email;
+
+      match /{col}/{doc} {
+        allow read: if signed() && (request.auth.uid == uid || isAdmin());
+        allow write: if signed() && request.auth.uid == uid
+          && exists(/databases/$(database)/documents/users/$(uid));
+      }
+    }
+  }
+}

@@ -1,0 +1,22 @@
+name: Desplegar sitio
+on:
+  push:
+    branches: [main]
+    paths: ['sitio/**', '.github/workflows/desplegar.yml']
+  workflow_dispatch:
+jobs:
+  desplegar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Comprobar que config.js tiene la configuración de Firebase
+        run: grep -q 'apiKey: "[^"]' sitio/config.js || (echo "Falta firebaseConfig en sitio/config.js" && exit 1)
+      - name: Subir por FTPS
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVIDOR }}
+          username: ${{ secrets.FTP_USUARIO }}
+          password: ${{ secrets.FTP_CLAVE }}
+          protocol: ftps
+          local-dir: ./sitio/
+          server-dir: ${{ vars.FTP_CARPETA }}
