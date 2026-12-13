@@ -107,6 +107,15 @@ label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .list button.li{display:flex;width:100%;text-align:left;padding:10px 12px;background:var(--card);margin:6px 0;align-items:center;gap:8px}
 a{color:var(--blue)}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--card);border-radius:12px;padding:4px;margin-top:12px}
+.seg button{min-height:40px;font-weight:600;color:var(--mut)}
+.seg button[aria-current=page]{background:var(--bg);color:var(--ink)}
+.ring{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.meal{display:flex;gap:12px;align-items:center;background:var(--card);border-radius:14px;padding:10px;margin:8px 0}
+.meal img{width:72px;height:72px;object-fit:cover;border-radius:10px;flex:none}
+.meal .ph{width:72px;height:72px;border-radius:10px;background:var(--line);flex:none}
+.plan{background:var(--card);border-radius:14px;padding:12px 14px;margin:8px 0}
+.plan p{margin:4px 0;font-size:15px}
 #login{max-width:460px;margin:40px auto;padding:0 16px}
 #login h1{font-size:34px;margin:10px 0}
 .who{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
@@ -130,16 +139,19 @@ a{color:var(--blue)}
 
 <section id="login" hidden></section>
 <main class="wrap">
+  <div class="seg" id="seg"><button data-tab="hoy">Hoy</button><button data-tab="prog">Progreso</button><button data-tab="hist">Historial</button></div>
   <section id="v-hoy"></section>
   <section id="v-prog" hidden></section>
   <section id="v-hist" hidden></section>
   <section id="v-ajus" hidden></section>
+  <section id="v-nutri" hidden></section>
+  <section id="v-track" hidden></section>
 </main>
 
 <nav class="tabs" aria-label="Secciones">
-  <button data-tab="hoy" aria-current="page">Hoy</button>
-  <button data-tab="prog">Progreso</button>
-  <button data-tab="hist">Historial</button>
+  <button data-tab="hoy" aria-current="page">Workout</button>
+  <button data-tab="nutri">Nutrición</button>
+  <button data-tab="track">Tracking</button>
   <button data-tab="ajus">Ajustes</button>
 </nav>
 
@@ -226,7 +238,7 @@ const anim=id=>IMG.has(id)?`<div class="anim" role="img" aria-label="Animación 
 const ACT=[['tenis','Tenis'],['z2','Cardio largo (zona 2)'],['mod','Cardio moderado'],['hiit','Cardio intenso'],['mov','Movilidad'],['otra','Otra']];
 
 /* ---------- estado ---------- */
-const EMPTY=()=>({exercises:{},config:{days:null,restC:180,restA:120,goalStrength:3,goalCardio:3},sessions:{},activities:{},body:{}});
+const EMPTY=()=>({exercises:{},config:{days:null,restC:180,restA:120,goalStrength:3,goalCardio:3,nutri:null},sessions:{},activities:{},body:{},meals:{}});
 let S=EMPTY();
 let fs=null,auth=null,me=null,meEmail='',profile=null,viewUid=null,people={},unsubs=[],dbMode='cargando';
 let tab='hoy',curEx=null,warm=false;
@@ -242,7 +254,7 @@ const bodyList=()=>Object.values(S.body).filter(b=>!b.deleted).sort((a,b)=>a.dat
 const active=()=>readOnly()?null:sessList().find(s=>!s.end);
 
 /* ---------- guardado en Firebase (caché sin conexión incluida) ---------- */
-const COLS=['exercises','sessions','activities','body'];
+const COLS=['exercises','sessions','activities','body','meals'];
 const uref=uid=>fs.collection('users').doc(uid);
 function put(col,id,obj){
   if(readOnly()){toast('Estás viendo otro perfil: solo lectura');return}
@@ -386,11 +398,14 @@ function weekStats(wk){
 
 /* ---------- render ---------- */
 function render(){
-  document.querySelectorAll('nav.tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===tab?'page':'false'));
-  ['hoy','prog','hist','ajus'].forEach(t=>$('#v-'+t).hidden=t!==tab);
+  const W=['hoy','prog','hist'].includes(tab);
+  document.querySelectorAll('nav.tabs button').forEach(b=>b.setAttribute('aria-current',(b.dataset.tab===tab||(W&&b.dataset.tab==='hoy'))?'page':'false'));
+  document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===tab?'page':'false'));
+  $('#seg').hidden=!W;
+  ['hoy','prog','hist','ajus','nutri','track'].forEach(t=>$('#v-'+t).hidden=t!==tab);
   const wk=weekStats(ymd(monday(new Date())));
   $('#strip').innerHTML=`<span class="pill">Fuerza <b>${wk.str}/${S.config.goalStrength}</b></span><span class="pill">Cardio y tenis <b>${wk.cardio}/${S.config.goalCardio}</b></span><span class="pill">Series <b>${wk.sets}</b></span>`;
-  ({hoy:rHoy,prog:rProg,hist:rHist,ajus:rAjus})[tab]();
+  ({hoy:rHoy,prog:rProg,hist:rHist,ajus:rAjus,nutri:rNutri,track:rTrack})[tab]();
   if(curEx)rEx();
 }
 function syncNote(){
@@ -475,10 +490,9 @@ function rProg(){
   h+=`<h2>Esta semana</h2><div class="kpis"><div class="kpi"><b>${cur.str}<small style="font-size:15px;color:var(--mut)"> / ${S.config.goalStrength}</small></b><span>sesiones de fuerza</span></div><div class="kpi"><b>${cur.cardio}<small style="font-size:15px;color:var(--mut)"> / ${S.config.goalCardio}</small></b><span>cardio y tenis</span></div><div class="kpi"><b>${cur.sets}</b><span>series de trabajo</span></div><div class="kpi"><b>${kg(Math.round(cur.ton))}</b><span>kg movidos (peso × reps)</span></div></div>`;
   const gs=Object.entries(cur.groups).sort((a,b)=>b[1]-a[1]);
   if(gs.length){const mg=Math.max(9,...gs.map(g=>g[1]));h+=`<h3 style="margin-top:14px">Series por grupo esta semana</h3><p class="muted" style="margin:2px 0">Guía del libro: 4–9 series de trabajo por grupo en cada sesión (pág. 147).</p><div class="bars">`+gs.map(([g,n])=>`<div class="bar"><span>${esc(g)}</span><div><i class="${n>=4?'g':''}" style="width:${n/mg*100}%"></i></div><em>${n}</em></div>`).join('')+`</div>`}
-  h+=bodySection();
   h+=`<h2>Volumen semanal</h2><div class="bars">`+st.map(x=>`<div class="bar"><span>${parseD(x.w).toLocaleDateString('es-ES',{day:'numeric',month:'short'})}</span><div><i style="width:${x.ton/maxT*100}%"></i></div><em>${x.ton?kg(Math.round(x.ton/100)/10)+' t':'—'}</em></div>`).join('')+`</div>`;
   h+=`<h2>Por ejercicio</h2>`;
-  if(!used.length){h+=`<p class="muted">Cuando registres series, aquí verás la curva de cada ejercicio y tus récords.</p>`;$('#v-prog').innerHTML=h;drawBody();return}
+  if(!used.length){h+=`<p class="muted">Cuando registres series, aquí verás la curva de cada ejercicio y tus récords.</p>`;$('#v-prog').innerHTML=h;return}
   if(!progEx||!used.includes(progEx))progEx=used[0];
   h+=`<select id="progSel" aria-label="Ejercicio">${used.map(id=>`<option value="${esc(id)}" ${id===progEx?'selected':''}>${esc(all[id].name)}</option>`).join('')}</select>`;
   const hist=exHistory(progEx);
@@ -492,7 +506,7 @@ function rProg(){
   h+=`<div class="kpis"><div class="kpi"><b>${kg(maxW.w)} kg × ${maxW.r}</b><span>peso máximo · ${fmtD(maxW.d)}</span></div><div class="kpi"><b>${kg(Math.round(e1rm(maxE.w,maxE.r)*10)/10)} kg</b><span>1RM estimado (${kg(maxE.w)}×${maxE.r})</span></div><div class="kpi"><b>${kg(Math.round(maxV.vol))} kg</b><span>mejor volumen en una sesión</span></div><div class="kpi"><b style="color:${chg>0?'var(--green)':'inherit'}">${chg>0?'+':''}${chg} %</b><span>1RM estimado desde el inicio (${pts.length} sesiones)</span></div></div>`;
   h+=`<svg class="chart" id="chart" role="img" aria-label="Evolución del 1RM estimado y del peso máximo"></svg><p class="muted"><span style="color:var(--blue);font-weight:800">━</span> 1RM estimado (Epley) &nbsp; <span style="color:var(--amber);font-weight:800">━</span> peso de la serie más pesada</p>`;
   $('#v-prog').innerHTML=h;
-  drawChart(pts);drawBody();
+  drawChart(pts);
 }
 function drawChart(pts){
   const svg=$('#chart');if(!svg)return;
@@ -507,7 +521,7 @@ function drawChart(pts){
   svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
   svg.innerHTML=g+line('top','var(--amber)')+line('e','var(--blue)');
 }
-const chartRO=new ResizeObserver(()=>{if(tab==='prog')drawBody();if(tab==='prog'&&progEx){const svg=$('#chart');if(svg){const hist=exHistory(progEx);drawChart(hist.map(x=>({d:x.s.date,e:sessBest(x.sets),top:Math.max(...x.sets.map(y=>y.w))})))}}});
+const chartRO=new ResizeObserver(()=>{if(tab==='track')drawBody();if(tab==='prog'&&progEx){const svg=$('#chart');if(svg){const hist=exHistory(progEx);drawChart(hist.map(x=>({d:x.s.date,e:sessBest(x.sets),top:Math.max(...x.sets.map(y=>y.w))})))}}});
 chartRO.observe(document.body);
 
 /* ---------- Historial ---------- */
@@ -543,7 +557,6 @@ function rAjus(){
   h+=`<h2>Rutina</h2>`+days().map((d,di)=>`<div class="hist"><div class="row"><b>${esc(d.name)}</b><span class="muted">${esc(d.hint||'')}</span><span class="sp"></span><button class="ghost" data-addto="${di}">+ Ejercicio</button></div><div class="list">${d.ex.map((id,i)=>all[id]?`<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line)"><span class="sp">${esc(all[id].name)}</span><button class="ghost" data-up="${di}:${i}" aria-label="Subir">↑</button><button class="ghost" data-rm="${di}:${i}" aria-label="Quitar">✕</button></div>`:'').join('')}</div></div>`).join('');
   h+=`<button class="big alt" id="resetDays">Restaurar rutina de la Ficha 03</button>`;
   h+=`<h2>Ejercicios</h2><p class="muted">Toca uno para ajustar su rango de reps y el salto de peso. Regla: al llegar al tope del rango con técnica limpia, la app te propone subir el salto.</p><div class="list">`+Object.values(all).filter(e=>!e.archived).sort((a,b)=>a.group.localeCompare(b.group)||a.name.localeCompare(b.name)).map(e=>`<button class="li" data-edit="${esc(e.id)}"><span class="sp">${esc(e.name)}</span><span class="muted">${esc(e.group)} · ${e.rmin}–${e.rmax} · +${kg(e.inc)}</span></button>`).join('')+`</div><button class="big" id="newEx">+ Nuevo ejercicio</button>`;
-  h+=`<h2>Importar de la báscula</h2><p class="muted">Si exportas tus mediciones de Starfit (u otra app) como CSV, súbelo aquí: detecto fecha, peso, grasa, músculo, agua, visceral, hueso, metabolismo e IMC.</p><input type="file" id="csvIn" accept=".csv,.txt,text/csv">`;
   h+=`<p class="credit">Imágenes de ejercicios: Free Exercise DB (dominio público).</p>`;
   h+=`<h2>Copia de seguridad</h2><div class="row"><button class="ghost" id="copyJ">Copiar datos (JSON)</button><button class="ghost" id="impJ">Importar</button></div>`;
   $('#v-ajus').innerHTML=h;
@@ -607,6 +620,91 @@ function parseCSV(txt){
   return lines.slice(1).map(l=>{const c=split(l);const d=toDate(c[idx.date]||'');if(!d)return null;const o={date:d};
     Object.keys(idx).forEach(k=>{if(k==='date')return;const v=parseFloat(String(c[idx[k]]||'').replace(',','.').replace(/[^\d.\-]/g,''));if(!isNaN(v))o[k]=v});
     return o.weight!=null?o:null}).filter(Boolean);
+}
+
+
+/* ---------- Tracking (báscula) ---------- */
+function rTrack(){
+  $('#ttl').textContent='Tracking';$('#sub').textContent='Peso y composición corporal de la báscula.';
+  let h=syncNote()+bodySection();
+  const b=bodyList();
+  if(b.length){h+=`<h3 style="margin-top:16px">Historial de mediciones</h3><div class="scroll"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr>${['Fecha','Peso','Grasa %','Músculo','Agua %','Visceral'].map(x=>`<th style="text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)">${x}</th>`).join('')}</tr>${[...b].reverse().slice(0,30).map(x=>`<tr>${[fmtD(x.date),x.weight,x.fat,x.muscle,x.water,x.visceral].map((v,i)=>`<td style="padding:6px 4px;border-bottom:1px solid var(--line)">${v==null?'—':esc(i?kg(v):v)}</td>`).join('')}</tr>`).join('')}</table></div>`}
+  if(!readOnly())h+=`<h2>Importar de Starfit</h2><p class="muted">La báscula RunStar guarda todo en la app Starfit. Hoy hay dos caminos: copiar los valores con «Registrar medición» (30 s) o, si Starfit te deja exportar un CSV, subirlo aquí. Detecto fecha, peso, grasa, músculo, agua, visceral, hueso, metabolismo e IMC.</p><input type="file" id="csvIn" accept=".csv,.txt,text/csv">`;
+  $('#v-track').innerHTML=h;drawBody();
+}
+
+/* ---------- Nutrición ---------- */
+// Libro, cap. 4: calorías de mantenimiento, o 300–500 menos/más según el objetivo (pág. 277);
+// proteína ≈1 g por libra de peso = 2,2 g/kg al día (pág. 283), repartida en 30–50 g por comida (Ficha 04).
+const NDEF={sex:'h',age:45,height:178,act:1.55,goal:'mant',kcal:null,prot:null,meals:4};
+const SLOTS=['Desayuno','Almuerzo','Merienda','Cena'];
+const PLAN={
+ Desayuno:['3 huevos + 200 g de yogur griego natural + fruta','Kéfir natural con avena y frutos rojos + 2 huevos'],
+ Almuerzo:['150–200 g de pollo o pescado + verduras + arroz o patata + aceite de oliva','Ensalada grande con atún o legumbres + aguacate'],
+ Merienda:['250 g de skyr o quark natural + frutos rojos','Lata de sardinas o caballa + pan integral'],
+ Cena:['Salmón o carne magra + ensalada grande + un fermentado (chucrut, kimchi)','Tortilla de 3 huevos + verduras + legumbres']
+};
+let nDay=null,mealPhoto=null;
+function nTargets(){
+  const n={...NDEF,...(S.config.nutri||{})};
+  const b=bodyList().filter(x=>x.weight!=null).pop();
+  const w=b?b.weight:null;
+  const bmr=b&&b.bmr?b.bmr:(w?10*w+6.25*n.height-5*n.age+(n.sex==='h'?5:-161):null);
+  const adj=n.goal==='perder'?-400:n.goal==='ganar'?400:0;
+  const kcal=n.kcal||(bmr?Math.round((bmr*n.act+adj)/10)*10:null);
+  const prot=n.prot||(w?Math.round(w*2.2):null);
+  return {n,w,bmr,kcal,prot,auto:!n.kcal&&!n.prot};
+}
+const mealList=d=>Object.values(S.meals).filter(m=>!m.deleted&&m.date===d).sort((a,b)=>(a.t||0)-(b.t||0));
+function rNutri(){
+  $('#ttl').textContent='Nutrición';$('#sub').textContent='Proteína primero, comida de un solo ingrediente.';
+  const d=nDay||today();const T=nTargets();const ms=mealList(d);
+  const kc=ms.reduce((a,m)=>a+(m.kcal||0),0),pr=ms.reduce((a,m)=>a+(m.prot||0),0);
+  let h=syncNote();
+  h+=`<div class="row" style="margin-top:14px"><button class="ghost" id="nPrev" aria-label="Día anterior">‹</button><b class="sp" style="text-align:center">${d===today()?'Hoy':esc(fmtD(d))}</b><button class="ghost" id="nNext" aria-label="Día siguiente" ${d>=today()?'disabled':''}>›</button></div>`;
+  if(!T.kcal||!T.prot)h+=`<div class="banner">Para calcular tus metas necesito tu peso (regístralo en Tracking) y tus datos en «Ajustar metas».</div>`;
+  const bar=(v,t,u)=>`<div class="bar" style="grid-template-columns:minmax(0,1fr) 110px"><div><i class="${t&&v>=t*0.9?'g':''}" style="width:${t?Math.min(100,v/t*100):0}%"></i></div><em>${kg(Math.round(v))} / ${t?kg(t):'—'} ${u}</em></div>`;
+  h+=`<div class="kpis"><div class="kpi"><b>${kg(Math.round(pr))} g</b><span>proteína de ${T.prot?T.prot+' g':'—'}</span>${bar(pr,T.prot,'g')}</div><div class="kpi"><b>${kg(Math.round(kc))}</b><span>kcal de ${T.kcal?kg(T.kcal):'—'}</span>${bar(kc,T.kcal,'')}</div></div>`;
+  if(!readOnly())h+=`<button class="big" id="addMeal">Registrar comida con foto</button>`;
+  h+=ms.length?ms.map(m=>`<div class="meal">${m.photo?`<img src="${esc(m.photo)}" alt="">`:'<div class="ph"></div>'}<div class="sp"><b>${esc(m.slot||'')}${m.name?' · '+esc(m.name):''}</b><div class="muted">${m.prot!=null?kg(m.prot)+' g proteína':''}${m.kcal!=null?' · '+kg(m.kcal)+' kcal':''}</div></div>${readOnly()?'':`<button class="ghost" data-delm="${esc(m.id)}" aria-label="Borrar comida">✕</button>`}</div>`).join(''):`<p class="muted">Sin comidas registradas este día.</p>`;
+  const pm=T.prot?Math.round(T.prot/T.n.meals):null,km=T.kcal?Math.round(T.kcal/T.n.meals/10)*10:null;
+  h+=`<h2>Tu plan del día</h2><p class="muted">${T.kcal?`${kg(T.kcal)} kcal y ${T.prot} g de proteína`:'Metas pendientes'} en ${T.n.meals} comidas${pm?`: unos ${pm} g de proteína y ${kg(km)} kcal en cada una`:''}. ${T.auto?`Calculado con tu peso${T.bmr&&bodyList().some(x=>x.bmr)?' y el metabolismo basal de la báscula':''}, ${T.n.goal==='perder'?'400 kcal por debajo del mantenimiento':T.n.goal==='ganar'?'400 kcal por encima del mantenimiento':'a mantenimiento'} (pág. 277) y 2,2 g de proteína por kg (pág. 283).`:'Metas fijadas a mano.'}</p>`;
+  h+=SLOTS.slice(0,T.n.meals).map(sl=>`<div class="plan"><b>${sl}</b>${pm?` <span class="muted">· ${pm} g proteína · ${kg(km)} kcal</span>`:''}${PLAN[sl].map(o=>`<p>· ${esc(o)}</p>`).join('')}${sl==='Cena'?'<p class="muted">Termina 2–3 h antes de dormir.</p>':''}</div>`).join('');
+  h+=`<p class="muted">Base del libro: 90 % comida sin procesar, proteína primero, verduras y algo de fruta, aceite de oliva, fermentados y pescado graso 1–2 veces por semana (Ficha 04). Si buscas un cambio grande de composición, valídalo con un profesional.</p>`;
+  if(!readOnly())h+=`<button class="big alt" id="nSet">Ajustar metas</button>`;
+  $('#v-nutri').innerHTML=h;
+}
+function nSettings(){
+  const T=nTargets(),n=T.n;
+  modal(`<h3>Metas de nutrición</h3>
+  <div class="two"><div><label for="nS">Sexo</label><select id="nS"><option value="h" ${n.sex==='h'?'selected':''}>Hombre</option><option value="m" ${n.sex==='m'?'selected':''}>Mujer</option></select></div><div><label for="nA">Edad</label><input id="nA" type="number" value="${n.age}"></div>
+  <div><label for="nH">Altura (cm)</label><input id="nH" type="number" value="${n.height}"></div><div><label for="nM">Comidas al día</label><select id="nM">${[3,4].map(x=>`<option ${x===n.meals?'selected':''}>${x}</option>`).join('')}</select></div></div>
+  <label for="nAct">Actividad</label><select id="nAct">${[[1.375,'Ligera (1–2 días)'],[1.55,'Moderada (3–5 días)'],[1.725,'Alta (6–7 días)']].map(([v,t])=>`<option value="${v}" ${v==n.act?'selected':''}>${t}</option>`).join('')}</select>
+  <label for="nG">Objetivo</label><select id="nG"><option value="mant" ${n.goal==='mant'?'selected':''}>Mantener</option><option value="perder" ${n.goal==='perder'?'selected':''}>Perder grasa (−400 kcal)</option><option value="ganar" ${n.goal==='ganar'?'selected':''}>Ganar músculo (+400 kcal)</option></select>
+  <p class="muted">O fija tus metas a mano (déjalo vacío para el cálculo automático):</p>
+  <div class="two"><div><label for="nK">Calorías al día</label><input id="nK" type="number" value="${n.kcal||''}" placeholder="${T.kcal||''}"></div><div><label for="nP">Proteína (g/día)</label><input id="nP" type="number" value="${n.prot||''}" placeholder="${T.prot||''}"></div></div>
+  <div class="two" style="margin-top:14px"><button class="big alt" id="nC">Cancelar</button><button class="big" id="nOk">Guardar</button></div>`);
+  $('#nC').onclick=closeModal;
+  $('#nOk').onclick=()=>{const v={sex:$('#nS').value,age:+$('#nA').value||45,height:+$('#nH').value||175,meals:+$('#nM').value,act:+$('#nAct').value,goal:$('#nG').value,kcal:+$('#nK').value||null,prot:+$('#nP').value||null};
+    put('config','config',{...S.config,nutri:v});closeModal();toast('Metas guardadas');render()};
+}
+function shrink(file){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(file);img.onload=()=>{const k=Math.min(1,640/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.6))};img.onerror=rej;img.src=u})}
+function addMeal(){
+  mealPhoto=null;const T=nTargets();const hr=new Date().getHours();let slot=hr<11?'Desayuno':hr<15?'Almuerzo':hr<19?'Merienda':'Cena';
+  modal(`<h3>Registrar comida</h3>
+  <label class="big alt" for="mF" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Tomar o elegir foto</label><input id="mF" type="file" accept="image/*" capture="environment" hidden>
+  <div id="mPrev"></div>
+  <div class="chips" id="mSl">${SLOTS.map(x=>`<button data-sl="${x}" aria-pressed="${x===slot}">${x}</button>`).join('')}</div>
+  <label for="mN">Qué comiste</label><input id="mN" placeholder="Pollo, arroz y ensalada">
+  <div class="two"><div><label for="mP">Proteína (g)</label><input id="mP" inputmode="decimal" placeholder="${T.prot?Math.round(T.prot/T.n.meals):''}"></div><div><label for="mK">Calorías (opcional)</label><input id="mK" inputmode="numeric"></div></div>
+  <div class="two" style="margin-top:14px"><button class="big alt" id="mC">Cancelar</button><button class="big" id="mS">Guardar</button></div>`);
+  $('#mSl').onclick=e=>{const b=e.target.closest('[data-sl]');if(!b)return;slot=b.dataset.sl;$('#mSl').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))};
+  $('#mF').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{mealPhoto=await shrink(f);$('#mPrev').innerHTML=`<img src="${mealPhoto}" alt="Foto de la comida" style="width:100%;max-height:240px;object-fit:cover;border-radius:12px;margin:8px 0">`}catch(_){toast('No pude leer la foto')}};
+  $('#mC').onclick=closeModal;
+  $('#mS').onclick=()=>{const o={id:uid(),date:nDay||today(),slot,name:$('#mN').value.trim().slice(0,120),t:Date.now()};
+    const pv=$('#mP').value.trim(),kv=$('#mK').value.trim();if(pv)o.prot=num(pv);if(kv)o.kcal=num(kv);if(mealPhoto)o.photo=mealPhoto;
+    if(!o.photo&&!o.name){toast('Añade una foto o una descripción');return}
+    put('meals',o.id,o);closeModal();toast('Comida guardada');render()};
 }
 
 /* ---------- modales ---------- */
@@ -687,6 +785,7 @@ document.addEventListener('click',e=>{
   if(d.ex){openEx(d.ex);return}
   if(d.del!==undefined){const a=active();const sets=[...a.sets];sets.splice(+d.del,1);put('sessions',a.id,{...a,sets});rEx();return}
   if(d.dels){confirmBox('¿Borrar esta sesión?','Borrar',()=>{const s=S.sessions[d.dels];put('sessions',s.id,{...s,deleted:true});render()});return}
+  if(d.delm){const m=S.meals[d.delm];confirmBox('¿Borrar esta comida?','Borrar',()=>{put('meals',m.id,{id:m.id,date:m.date,deleted:true});render()});return}
   if(d.dela){const a=S.activities[d.dela];put('activities',a.id,{...a,deleted:true});render();return}
   if(d.edit){editEx(d.edit);return}
   if(d.addto!==undefined){pickEx('Añadir a la rutina',id=>{const ds=JSON.parse(JSON.stringify(days()));ds[+d.addto].ex.push(id);put('config','config',{...S.config,days:ds});render()});return}
@@ -694,6 +793,10 @@ document.addEventListener('click',e=>{
   if(d.up){const [di,i]=d.up.split(':').map(Number);if(!i)return;const ds=JSON.parse(JSON.stringify(days()));const x=ds[di].ex;[x[i-1],x[i]]=[x[i],x[i-1]];put('config','config',{...S.config,days:ds});render();return}
   switch(b.id){
     case 'logAct':logAct();break;
+    case 'addMeal':addMeal();break;
+    case 'nSet':nSettings();break;
+    case 'nPrev':{const x=parseD(nDay||today());x.setDate(x.getDate()-1);nDay=ymd(x);render();break}
+    case 'nNext':{const x=parseD(nDay||today());x.setDate(x.getDate()+1);nDay=ymd(x)>=today()?null:ymd(x);render();break}
     case 'logBody':case 'logBody2':logBody();break;
     case 'backMe':watch(me);drawWho();render();break;
     case 'logout':confirmBox('¿Cerrar sesión en este dispositivo?','Cerrar sesión',()=>{[...unsubs,...pUnsubs].forEach(u=>{try{u()}catch(e){}});unsubs=[];pUnsubs=[];people={};auth.signOut()});break;
