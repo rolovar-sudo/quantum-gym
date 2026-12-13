@@ -689,17 +689,31 @@ function nSettings(){
     put('config','config',{...S.config,nutri:v});closeModal();toast('Metas guardadas');render()};
 }
 function shrink(file){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(file);img.onload=()=>{const k=Math.min(1,640/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.6))};img.onerror=rej;img.src=u})}
+async function iaMeal(){
+  const st=$('#mIA');if(!st||!mealPhoto)return;st.textContent='Calculando calorías y proteína con IA…';
+  try{
+    const token=await auth.currentUser.getIdToken();
+    const r=await fetch('analizar-comida.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,imagen:mealPhoto,pista:$('#mN').value.trim()})});
+    const j=await r.json().catch(()=>({error:'respuesta no válida'}));
+    if(!$('#mIA'))return;
+    if(!r.ok||j.error){st.textContent='La IA no pudo estimarlo: '+(j.error||r.status)+'. Escribe los valores a mano.';return}
+    if(j.nombre&&!$('#mN').value.trim())$('#mN').value=j.nombre;
+    if(j.proteina_g!=null)$('#mP').value=Math.round(j.proteina_g);
+    if(j.kcal!=null)$('#mK').value=Math.round(j.kcal);
+    st.textContent=`Estimado por IA (confianza ${j.confianza||'media'}): ${j.nota||''} Revísalo y corrige si hace falta.`;
+  }catch(e){if($('#mIA'))st.textContent='Sin conexión con la IA. Escribe los valores a mano.'}
+}
 function addMeal(){
   mealPhoto=null;const T=nTargets();const hr=new Date().getHours();let slot=hr<11?'Desayuno':hr<15?'Almuerzo':hr<19?'Merienda':'Cena';
   modal(`<h3>Registrar comida</h3>
   <label class="big alt" for="mF" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Tomar o elegir foto</label><input id="mF" type="file" accept="image/*" capture="environment" hidden>
-  <div id="mPrev"></div>
+  <div id="mPrev"></div><div id="mIA" class="muted"></div>
   <div class="chips" id="mSl">${SLOTS.map(x=>`<button data-sl="${x}" aria-pressed="${x===slot}">${x}</button>`).join('')}</div>
   <label for="mN">Qué comiste</label><input id="mN" placeholder="Pollo, arroz y ensalada">
   <div class="two"><div><label for="mP">Proteína (g)</label><input id="mP" inputmode="decimal" placeholder="${T.prot?Math.round(T.prot/T.n.meals):''}"></div><div><label for="mK">Calorías (opcional)</label><input id="mK" inputmode="numeric"></div></div>
   <div class="two" style="margin-top:14px"><button class="big alt" id="mC">Cancelar</button><button class="big" id="mS">Guardar</button></div>`);
   $('#mSl').onclick=e=>{const b=e.target.closest('[data-sl]');if(!b)return;slot=b.dataset.sl;$('#mSl').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))};
-  $('#mF').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{mealPhoto=await shrink(f);$('#mPrev').innerHTML=`<img src="${mealPhoto}" alt="Foto de la comida" style="width:100%;max-height:240px;object-fit:cover;border-radius:12px;margin:8px 0">`}catch(_){toast('No pude leer la foto')}};
+  $('#mF').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{mealPhoto=await shrink(f);$('#mPrev').innerHTML=`<img src="${mealPhoto}" alt="Foto de la comida" style="width:100%;max-height:240px;object-fit:cover;border-radius:12px;margin:8px 0">`;iaMeal()}catch(_){toast('No pude leer la foto')}};
   $('#mC').onclick=closeModal;
   $('#mS').onclick=()=>{const o={id:uid(),date:nDay||today(),slot,name:$('#mN').value.trim().slice(0,120),t:Date.now()};
     const pv=$('#mP').value.trim(),kv=$('#mK').value.trim();if(pv)o.prot=num(pv);if(kv)o.kcal=num(kv);if(mealPhoto)o.photo=mealPhoto;
