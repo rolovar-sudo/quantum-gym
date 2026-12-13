@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quantum · Gimnasio</title>
+<title>Quantum · Performance Records</title>
 <meta name="claude:search" content="Registro de entrenamientos de gimnasio para el móvil: series, repeticiones y peso en kg, con sugerencia del siguiente peso o repeticiones según la última sesión (sobrecarga progresiva). Muestra récords, volumen semanal, gráficas de progreso por ejercicio , un temporizador de descanso y una animación de cada ejercicio con fotos de las posiciones inicial y final. Estilo de marca azul sobre tinta oscura y crema. También registra tenis y cardio. Similar a un cuaderno de entrenamiento o una app tipo gym log.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#F2EFE7,#0F1929);--card:light-dark(#ffffff,#18243A);--line:light-dark(#E0DBCF,#26344F);--ink:light-dark(#0F1929,#F2EFE7);--mut:light-dark(#5E6B80,#9AA6B8);--blue:light-dark(#2F6FDB,#4C8DF6);--deep:#144F8F;--glow:#1FB3FB;--red:#E5484D;--amber:#F5A623;--green:#2FA36B;--onblue:#fff}
+:root{color-scheme:dark;--bg:#0A101C;--card:#131C2E;--line:#22304A;--ink:#F2EFE7;--mut:#8D9AB0;--blue:#4C8DF6;--deep:#144F8F;--glow:#1FB3FB;--red:#E5484D;--amber:#F5A623;--green:#2FA36B;--onblue:#fff}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -107,6 +107,18 @@ label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .list button.li{display:flex;width:100%;text-align:left;padding:10px 12px;background:var(--card);margin:6px 0;align-items:center;gap:8px}
 a{color:var(--blue)}
+.big{background:linear-gradient(100deg,#144F8F,#2F7BEF 55%,#1FB3FB);box-shadow:0 8px 24px rgba(31,179,251,.18);letter-spacing:.01em}
+.big.alt{background:var(--card);box-shadow:none;border:1px solid var(--line)}
+.big.red{background:var(--red);box-shadow:none}
+.day,.ex,.kpi,.hist,.plan,.meal,.banner{border:1px solid var(--line)}
+.day.next{border-color:var(--amber)}
+header.top{background:radial-gradient(120% 140% at 100% 0%,rgba(31,179,251,.28),transparent 55%),#070C16!important}
+#login{max-width:none!important;margin:0!important;padding:0!important;min-height:100vh;display:grid;align-content:end;background:linear-gradient(180deg,rgba(7,12,22,.25) 0%,rgba(7,12,22,.85) 45%,#070C16 70%),url(img/sentadilla-1.webp) center top/cover no-repeat;background-color:#0B2F66;background-blend-mode:normal,luminosity}
+#login .lw{max-width:520px;width:100%;margin:0 auto;padding:40vh 20px 48px}
+#login h1{font-size:clamp(40px,11vw,64px)!important;line-height:.98;margin:14px 0 12px!important;background:linear-gradient(100deg,#F2EFE7 30%,#7FB6FF 70%,#1FB3FB);-webkit-background-clip:text;background-clip:text;color:transparent}
+#login p{color:#B7C2D4}
+#login input{background:rgba(19,28,46,.85);border-color:#2A3A58;min-height:52px}
+#login label{color:#DDE3EC}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;background:var(--card);border-radius:12px;padding:4px;margin-top:12px}
 .seg button{min-height:40px;font-weight:600;color:var(--mut)}
 .seg button[aria-current=page]{background:var(--bg);color:var(--ink)}
@@ -302,10 +314,10 @@ function drawWho(){
 const linkSettings=()=>({url:location.origin+location.pathname,handleCodeInApp:true});
 function showLogin(msg,askEmail){
   $('#login').hidden=false;document.querySelector('main').hidden=true;document.querySelector('header.top').hidden=true;document.querySelector('nav.tabs').hidden=true;
-  $('#login').innerHTML=`<div class="brand" style="color:var(--mut)"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px"><circle cx="12" cy="12" r="8" fill="none" stroke="#4C8DF6" stroke-width="2.4"/><path d="M4 17c5 3 12 3 18-4" fill="none" stroke="#1FB3FB" stroke-width="2.6" stroke-linecap="round"/></svg>Quantum · Performance</div>
-  <h1>Tu registro de gimnasio</h1><p class="muted">Entra con tu correo: te enviamos un enlace de acceso, sin contraseña. Solo pueden entrar las personas invitadas.</p>
+  $('#login').innerHTML=`<div class="lw"><div class="brand" style="color:var(--mut)"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px"><circle cx="12" cy="12" r="8" fill="none" stroke="#4C8DF6" stroke-width="2.4"/><path d="M4 17c5 3 12 3 18-4" fill="none" stroke="#1FB3FB" stroke-width="2.6" stroke-linecap="round"/></svg>Quantum · Performance</div>
+  <h1>Performance Records</h1><p>Fuerza, nutrición y composición corporal en un solo lugar. Entra con tu correo: te enviamos un enlace de acceso, sin contraseña. Solo personas invitadas.</p>
   ${msg?`<div class="banner">${msg}</div>`:''}
-  <form id="lf"><label for="lEmail">${askEmail?'Confirma tu correo para terminar de entrar':'Correo'}</label><input id="lEmail" type="email" autocomplete="email" required value="${esc(localStorage.getItem('gym.email')||'')}"><button class="big" type="submit">${askEmail?'Entrar':'Enviarme el enlace'}</button></form>`;
+  <form id="lf"><label for="lEmail">${askEmail?'Confirma tu correo para terminar de entrar':'Correo'}</label><input id="lEmail" type="email" autocomplete="email" required value="${esc(localStorage.getItem('gym.email')||'')}"><button class="big" type="submit">${askEmail?'Entrar':'Enviarme el enlace'}</button></form></div>`;
   $('#lf').onsubmit=async e=>{e.preventDefault();const em=$('#lEmail').value.trim().toLowerCase();if(!em)return;
     try{localStorage.setItem('gym.email',em)}catch(_){}
     try{
