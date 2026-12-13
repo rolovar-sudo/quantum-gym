@@ -7,17 +7,12 @@ on:
 jobs:
   desplegar:
     runs-on: ubuntu-latest
-    env:
-      HAY_FTP: ${{ secrets.FTP_SERVIDOR != '' }}
     steps:
       - uses: actions/checkout@v4
-      - name: Comprobar que config.js tiene la configuración de Firebase
-        run: grep -q 'apiKey: "[^"]' sitio/config.js || (echo "Falta firebaseConfig en sitio/config.js" && exit 1)
-      - name: Aviso si faltan los datos FTP
-        if: env.HAY_FTP != 'true'
-        run: echo "::warning::Faltan los secrets FTP_SERVIDOR, FTP_USUARIO y FTP_CLAVE: no se sube nada."
+      - name: Comprobar config.js
+        run: |
+          grep -q 'apiKey: "[^"]' sitio/config.js || { echo "Falta firebaseConfig en sitio/config.js"; exit 1; }
       - name: Subir por FTPS
-        if: env.HAY_FTP == 'true'
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVIDOR }}
