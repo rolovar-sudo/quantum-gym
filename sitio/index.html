@@ -363,6 +363,21 @@ function showLogin(msg,askEmail){
       else{const pw=$('#lPw')?$('#lPw').value:'';if(pw)await auth.signInWithEmailAndPassword(em,pw);else await sendLink(em)}
     }catch(err){const c=err.code||'';showLogin(/wrong-password|invalid-credential|invalid-login|user-not-found/.test(c)?'Email or password not recognised. No password set yet? Use the sign-in link, then set one in Settings.':'Could not do it: '+esc(err.message||c),askEmail)}};
 }
+function openPw(){
+  modal(`<h3>Password</h3><p class="muted">Lets you sign in with email + password, no link needed. At least 8 characters.</p><label for="pw1">New password</label><input id="pw1" type="password" autocomplete="new-password"><label for="pw2">Repeat</label><input id="pw2" type="password" autocomplete="new-password"><div id="pwMsg"></div><div class="two" style="margin-top:14px"><button class="big alt" id="pwC">Cancel</button><button class="big" id="pwS">Save</button></div>`);
+  $('#pwC').onclick=closeModal;
+  $('#pwS').onclick=async()=>{const a=$('#pw1').value,b2=$('#pw2').value;if(a.length<8){toast('At least 8 characters');return}if(a!==b2){toast('Passwords do not match');return}
+    $('#pwS').disabled=true;$('#pwS').textContent='Saving…';
+    try{await auth.currentUser.updatePassword(a);try{localStorage.removeItem('gym.setpw')}catch(_){}closeModal();toast('Password saved. Next time sign in with email + password.')}
+    catch(e){$('#pwS').disabled=false;$('#pwS').textContent='Save';
+      if(e.code==='auth/requires-recent-login'){
+        $('#pwMsg').innerHTML=`<div class="banner" style="margin-top:12px">For security, confirm it's you first. We'll email you a link; open it on this phone and this window opens again.</div><button class="big" id="pwLink" style="margin-top:10px">Email me a confirmation link</button>`;
+        $('#pwLink').onclick=async()=>{$('#pwLink').disabled=true;$('#pwLink').textContent='Sending…';
+          try{localStorage.setItem('gym.setpw','1');localStorage.setItem('gym.email',meEmail);await auth.sendSignInLinkToEmail(meEmail,linkSettings());$('#pwMsg').innerHTML=`<div class="banner" style="margin-top:12px">Sent to <b>${esc(meEmail)}</b>. Open the link on this phone (check spam too).</div>`}
+          catch(err){$('#pwLink').disabled=false;$('#pwLink').textContent='Email me a confirmation link';$('#pwMsg').insertAdjacentHTML('beforeend',`<p class="muted">Could not send: ${esc(err.code||'error')}</p>`)}};
+      }else $('#pwMsg').innerHTML=`<p class="muted" style="margin-top:10px">Could not save: ${esc(e.code||'error')}</p>`;
+    }};
+}
 function hideLogin(){$('#login').hidden=true;document.querySelector('main').hidden=false;document.querySelector('header.top').hidden=false;document.querySelector('nav.tabs').hidden=false}
 async function ensureProfile(user){
   const ref=uref(user.uid);let snap=await ref.get().catch(()=>null);
@@ -390,6 +405,7 @@ async function connect(){
     profile=await ensureProfile(user);
     if(!profile){showLogin(`<b>${esc(meEmail)}</b> has no invitation yet. Ask the app admin to invite you, then sign in again.`);auth.signOut();return}
     people={[me]:profile};hideLogin();watch(me);loadPeople();drawWho();watchInbox();
+    try{if(localStorage.getItem('gym.setpw')&&Date.now()-new Date(user.metadata.lastSignInTime).getTime()<300000)setTimeout(openPw,600)}catch(e){}
   });
 }
 
@@ -935,10 +951,7 @@ document.addEventListener('click',e=>{
     case 'newEx':editEx(null);break;
     case 'newTk':if(profile&&profile.scaleToken)confirmBox('Create a new token? The current Shortcut stops working until you paste the new one.','Create',newScaleToken);else newScaleToken();break;
     case 'newDay':{const n=prompt('Name of the new day','Upper + legs');if(n&&n.trim()){const ds=JSON.parse(JSON.stringify(days()));ds.push({id:'d'+uid(),name:n.trim(),hint:'Custom mix',ex:[]});put('config','config',{...S.config,days:ds});render();toast('Day created: add exercises from any group')}break}
-    case 'setPw':modal(`<h3>Password</h3><p class="muted">Lets you sign in with email + password, no link needed. At least 8 characters.</p><label for="pw1">New password</label><input id="pw1" type="password" autocomplete="new-password"><label for="pw2">Repeat</label><input id="pw2" type="password" autocomplete="new-password"><div class="two" style="margin-top:14px"><button class="big alt" id="pwC">Cancel</button><button class="big" id="pwS">Save</button></div>`);
-      $('#pwC').onclick=closeModal;
-      $('#pwS').onclick=async()=>{const a=$('#pw1').value,b2=$('#pw2').value;if(a.length<8){toast('At least 8 characters');return}if(a!==b2){toast('Passwords do not match');return}
-        try{await auth.currentUser.updatePassword(a);closeModal();toast('Password saved')}catch(e){toast(e.code==='auth/requires-recent-login'?'For security, sign out and back in with the link, then try again':'Could not save: '+(e.code||'error'))}};break;
+    case 'setPw':openPw();break;
     case 'copyJ':{const data=JSON.stringify({exercises:S.exercises,config:S.config,sessions:S.sessions,activities:S.activities,body:S.body});navigator.clipboard.writeText(data).then(()=>toast('Copied to clipboard'),()=>toast('Could not copy'));break}
     case 'impJ':modal(`<h3>Import data</h3><p class="muted">Paste a JSON backup. It is added to what you already have.</p><textarea id="iT" rows="6"></textarea><div class="two" style="margin-top:12px"><button class="big alt" id="iC">Cancel</button><button class="big" id="iS">Import</button></div>`);
       $('#iC').onclick=closeModal;$('#iS').onclick=()=>{try{const o=JSON.parse($('#iT').value);['exercises','sessions','activities','body'].forEach(c=>Object.values(o[c]||{}).forEach(x=>x&&x.id&&put(c,String(x.id),x)));if(o.config)put('config','config',{...S.config,...o.config});closeModal();toast('Imported');render()}catch(err){toast('That text is not valid JSON')}};break;
