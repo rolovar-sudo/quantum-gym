@@ -1,0 +1,4 @@
+# Que el navegador siempre pida la última versión de la app
+<FilesMatch "\.(html|js)$">
+  Header set Cache-Control "no-cache"
+</FilesMatch>
