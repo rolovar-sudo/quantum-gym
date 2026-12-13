@@ -58,7 +58,7 @@ header.top p{margin:4px 0 0;opacity:.9;font-size:15px}
 .dots i.on{background:var(--green)}
 .tag{display:inline-block;font-size:12px;font-weight:800;border-radius:6px;padding:2px 7px;background:var(--line);color:var(--ink)}
 .tag.up{background:var(--amber);color:#0F1929}.tag.pr{background:var(--red);color:#fff}.tag.c{background:var(--blue);color:#fff}
-nav.tabs{position:fixed;bottom:0;left:0;right:0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav.tabs{position:fixed;bottom:0;left:0;right:0;background:var(--bg);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding-bottom:env(safe-area-inset-bottom);z-index:5}
 nav.tabs button{border-radius:0;font-weight:600;font-size:14px;min-height:60px;color:var(--mut)}
 nav.tabs button[aria-current=page]{color:var(--blue);box-shadow:inset 0 3px 0 var(--blue)}
 .sheet{position:fixed;inset:0;background:var(--bg);z-index:10;overflow-y:auto;display:none;padding-bottom:calc(300px + env(safe-area-inset-bottom))}
@@ -107,6 +107,13 @@ label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .list button.li{display:flex;width:100%;text-align:left;padding:10px 12px;background:var(--card);margin:6px 0;align-items:center;gap:8px}
 a{color:var(--blue)}
+.hc{position:relative;display:block;width:100%;text-align:left;min-height:168px;border-radius:20px;overflow:hidden;margin:14px 0;padding:18px;border:1px solid var(--line);background:#0B1424 center/cover no-repeat;background-blend-mode:normal,luminosity;color:#F2EFE7}
+.hc::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,rgba(7,12,22,.95) 35%,rgba(7,12,22,.35));z-index:0}
+.hc>*{position:relative;z-index:1}
+.hc h2{margin:0 0 4px;font-size:28px}
+.hc .k{font:700 34px/1.1 'Space Grotesk',sans-serif;margin-top:14px;background:linear-gradient(100deg,#F2EFE7,#7FB6FF);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hc small{color:#B7C2D4;font-size:14px}
+.hc .go{position:absolute;right:18px;top:22px;font-weight:700;color:#7FB6FF}
 .big{background:linear-gradient(100deg,#144F8F,#2F7BEF 55%,#1FB3FB);box-shadow:0 8px 24px rgba(31,179,251,.18);letter-spacing:.01em}
 .big.alt{background:var(--card);box-shadow:none;border:1px solid var(--line)}
 .big.red{background:var(--red);box-shadow:none}
@@ -157,11 +164,13 @@ header.top{background:radial-gradient(120% 140% at 100% 0%,rgba(31,179,251,.28),
   <section id="v-hist" hidden></section>
   <section id="v-ajus" hidden></section>
   <section id="v-nutri" hidden></section>
+  <section id="v-home" hidden></section>
   <section id="v-track" hidden></section>
 </main>
 
 <nav class="tabs" aria-label="Secciones">
-  <button data-tab="hoy" aria-current="page">Workout</button>
+  <button data-tab="home" aria-current="page">Inicio</button>
+  <button data-tab="hoy">Workout</button>
   <button data-tab="nutri">Nutrición</button>
   <button data-tab="track">Tracking</button>
   <button data-tab="ajus">Ajustes</button>
@@ -253,7 +262,7 @@ const ACT=[['tenis','Tenis'],['z2','Cardio largo (zona 2)'],['mod','Cardio moder
 const EMPTY=()=>({exercises:{},config:{days:null,restC:180,restA:120,goalStrength:3,goalCardio:3,nutri:null},sessions:{},activities:{},body:{},meals:{}});
 let S=EMPTY();
 let fs=null,auth=null,me=null,meEmail='',profile=null,viewUid=null,people={},unsubs=[],dbMode='cargando';
-let tab='hoy',curEx=null,warm=false;
+let tab='home',curEx=null,warm=false;
 const LS=()=>'gym.v2.'+viewUid;
 const saveLocal=()=>{try{if(viewUid)localStorage.setItem(LS(),JSON.stringify(S))}catch(e){}};
 const readOnly=()=>viewUid&&me&&viewUid!==me;
@@ -414,10 +423,11 @@ function render(){
   document.querySelectorAll('nav.tabs button').forEach(b=>b.setAttribute('aria-current',(b.dataset.tab===tab||(W&&b.dataset.tab==='hoy'))?'page':'false'));
   document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===tab?'page':'false'));
   $('#seg').hidden=!W;
-  ['hoy','prog','hist','ajus','nutri','track'].forEach(t=>$('#v-'+t).hidden=t!==tab);
+  $('#strip').hidden=tab==='home';
+  ['home','hoy','prog','hist','ajus','nutri','track'].forEach(t=>$('#v-'+t).hidden=t!==tab);
   const wk=weekStats(ymd(monday(new Date())));
   $('#strip').innerHTML=`<span class="pill">Fuerza <b>${wk.str}/${S.config.goalStrength}</b></span><span class="pill">Cardio y tenis <b>${wk.cardio}/${S.config.goalCardio}</b></span><span class="pill">Series <b>${wk.sets}</b></span>`;
-  ({hoy:rHoy,prog:rProg,hist:rHist,ajus:rAjus,nutri:rNutri,track:rTrack})[tab]();
+  ({home:rHome,hoy:rHoy,prog:rProg,hist:rHist,ajus:rAjus,nutri:rNutri,track:rTrack})[tab]();
   if(curEx)rEx();
 }
 function syncNote(){
@@ -731,6 +741,25 @@ function addMeal(){
     const pv=$('#mP').value.trim(),kv=$('#mK').value.trim();if(pv)o.prot=num(pv);if(kv)o.kcal=num(kv);if(mealPhoto)o.photo=mealPhoto;
     if(!o.photo&&!o.name){toast('Añade una foto o una descripción');return}
     put('meals',o.id,o);closeModal();toast('Comida guardada');render()};
+}
+
+
+/* ---------- Inicio ---------- */
+function rHome(){
+  const name=(people[viewUid]||profile||{}).name||'';
+  $('#ttl').textContent=name?('Hola, '+name.split(' ')[0]):'Performance Records';$('#sub').textContent='Performance Records';
+  const wk=weekStats(ymd(monday(new Date())));const a=active();
+  const lastDay=sessList().filter(x=>x.end).pop();const order=['piernas','torso','hya'];
+  const nx=lastDay&&order.includes(lastDay.dayId)?days().find(d=>d.id===order[(order.indexOf(lastDay.dayId)+1)%3]):null;
+  const T=nTargets();const ms=mealList(today());const pr=ms.reduce((x,m)=>x+(m.prot||0),0);
+  const b=bodyList().filter(x=>x.weight!=null);const lb=b[b.length-1];const ref=lb?[...b].reverse().find(x=>daysBetween(x.date,lb.date)>=28)||b[0]:null;
+  const dw=lb&&ref&&ref!==lb?lb.weight-ref.weight:null;
+  const bg=i=>`background-image:url(img/${i}.webp);background-color:#0B2F66`;
+  let h=syncNote();
+  h+=`<button class="hc" data-tab="hoy" style="${bg('sentadilla-1')}"><h2>Workout</h2><small>${a?'Sesión en curso: '+esc(a.dayName||''):nx?'Te toca: '+esc(nx.name):'Fuerza, cardio y tenis'}</small><div class="k">${wk.str} / ${S.config.goalStrength}</div><small>sesiones de fuerza esta semana · ${wk.sets} series</small><span class="go">Entrar ›</span></button>`;
+  h+=`<button class="hc" data-tab="nutri" style="${bg('flexiones-0')}"><h2>Nutrición</h2><small>${ms.length} comida${ms.length===1?'':'s'} registrada${ms.length===1?'':'s'} hoy</small><div class="k">${kg(Math.round(pr))}${T.prot?' / '+T.prot:''} g</div><small>proteína de hoy</small><span class="go">Entrar ›</span></button>`;
+  h+=`<button class="hc" data-tab="track" style="${bg('talones-1')}"><h2>Tracking</h2><small>${lb?'Última medición: '+esc(fmtD(lb.date)):'Báscula Starfit'}</small><div class="k">${lb?kg(lb.weight)+' kg':'—'}</div><small>${dw!=null?`${dw>0?'+':''}${kg(Math.round(dw*10)/10)} kg desde ${esc(fmtD(ref.date))}`:lb&&lb.fat!=null?'grasa '+kg(lb.fat)+' %':'registra tu primer peso'}</small><span class="go">Entrar ›</span></button>`;
+  $('#v-home').innerHTML=h;
 }
 
 /* ---------- modales ---------- */
