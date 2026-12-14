@@ -74,6 +74,17 @@ if ($code === 200) {
   $nombres = ['sleep' => 'h sueño', 'rhr' => 'lpm reposo', 'hrv' => 'ms VFC', 'steps' => 'pasos', 'energy' => 'kcal', 'exercise' => 'min ejercicio'];
   foreach ($nombres as $k => $n) if (isset($h[$k])) $p[] = $h[$k] . ' ' . $n;
   echo 'OK · ' . implode(' · ', $p);
+  // Diagnóstico: qué campos llegaron vacíos o no se pudieron leer, con lo recibido.
+  $campos = ['energia' => 'energy', 'ejercicio' => 'exercise', 'fc_reposo' => 'rhr', 'vfc' => 'hrv', 'sueno' => 'sleep', 'pasos' => 'steps'];
+  $mal = [];
+  foreach ($campos as $c => $k) {
+    if (isset($h[$k])) continue;
+    $raw = $in[$c] ?? null;
+    $txt = $raw === null ? 'no llegó' : (is_string($raw) ? $raw : json_encode($raw, JSON_UNESCAPED_UNICODE));
+    if ($txt === '') $txt = 'vacío';
+    $mal[] = $c . ' = ' . mb_substr(str_replace(["\r", "\n"], ' | ', $txt), 0, 60);
+  }
+  if ($mal) echo "\nSin guardar: " . implode(' ; ', $mal);
 }
 elseif ($code === 403) { http_response_code(403); echo 'Token not recognised. Generate it again in Settings.'; }
 else { http_response_code(502); echo 'Could not save (' . $code . ')'; }
