@@ -768,6 +768,8 @@ function rNutri(){
   if(!T.kcal||!T.prot)h+=`<div class="banner">To calculate your targets I need your weight (log it in Tracking) and your details in “Edit targets”.</div>`;
   const bar=(v,t,u)=>`<div class="bar" style="grid-template-columns:minmax(0,1fr) 110px"><div><i class="${t&&v>=t*0.9?'g':''}" style="width:${t?Math.min(100,v/t*100):0}%"></i></div><em>${kg(Math.round(v))} / ${t?kg(t):'—'} ${u}</em></div>`;
   h+=`<div class="kpis"><div class="kpi"><b>${kg(Math.round(pr))} g</b><span>protein of ${T.prot?T.prot+' g':'—'}</span>${bar(pr,T.prot,'g')}</div><div class="kpi"><b>${kg(Math.round(kc))}</b><span>kcal of ${T.kcal?kg(T.kcal):'—'}</span>${bar(kc,T.kcal,'')}</div></div>`;
+  if(T.kcal&&T.prot){const rp=Math.round(T.prot-pr),rk=Math.round(T.kcal-kc);
+    h+=`<p style="margin:6px 0 10px">${rp>0?`<b>${rp} g protein</b> left`:`<b>Protein target met</b> ✓`} · ${rk>=0?`<b>${kg(rk)} kcal</b> left`:`<b>${kg(-rk)} kcal over</b>`}</p>`;}
   if(!readOnly())h+=`<button class="big" id="addMeal">Log meal with photo</button>`;
   h+=ms.length?ms.map(m=>`<div class="meal">${m.photo?`<img src="${esc(m.photo)}" alt="">`:'<div class="ph"></div>'}<div class="sp"><b>${esc(m.slot||'')}${m.name?' · '+esc(m.name):''}</b><div class="muted">${m.prot!=null?kg(m.prot)+' g protein':''}${m.kcal!=null?' · '+kg(m.kcal)+' kcal':''}</div></div>${readOnly()?'':`<button class="ghost" data-delm="${esc(m.id)}" aria-label="Delete meal">✕</button>`}</div>`).join(''):`<p class="muted">No meals logged this day.</p>`;
   const pm=T.prot?Math.round(T.prot/T.n.meals):null,km=T.kcal?Math.round(T.kcal/T.n.meals/10)*10:null;
@@ -792,18 +794,24 @@ function nSettings(){
     put('config','config',{...S.config,nutri:v});closeModal();toast('Targets saved');render()};
 }
 function shrink(file){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(file);img.onload=()=>{const k=Math.min(1,640/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.6))};img.onerror=rej;img.src=u})}
-async function iaMeal(){
-  const st=$('#mIA');if(!st||!mealPhoto)return;st.textContent='Estimating calories and protein with AI…';
+async function iaMeal(resp){
+  const st=$('#mIA');if(!st||!mealPhoto)return;st.textContent=resp?'Recalculating with your answers…':'Estimating calories and protein with AI…';
   try{
     const token=await auth.currentUser.getIdToken();
-    const r=await fetch('analizar-comida.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,imagen:mealPhoto,pista:$('#mN').value.trim()})});
+    const r=await fetch('analizar-comida.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,imagen:mealPhoto,pista:$('#mN').value.trim(),respuestas:resp||''})});
     const j=await r.json().catch(()=>({error:'invalid response'}));
     if(!$('#mIA'))return;
     if(!r.ok||j.error){st.textContent='AI could not estimate it: '+(j.error||r.status)+'. Enter the values manually.';return}
     if(j.nombre&&!$('#mN').value.trim())$('#mN').value=j.nombre;
     if(j.proteina_g!=null)$('#mP').value=Math.round(j.proteina_g);
     if(j.kcal!=null)$('#mK').value=Math.round(j.kcal);
-    st.textContent=`AI estimate (confidence ${j.confianza||'medium'}): ${j.nota||''} Review and correct if needed.`;
+    const conf={alta:'high',media:'medium',baja:'low'}[j.confianza]||j.confianza||'medium';
+    st.innerHTML=`<div class="banner" style="margin:6px 0"><b>${esc(String(Math.round(j.kcal||0)))} kcal · ${esc(String(Math.round(j.proteina_g||0)))} g protein</b>${j.carbohidratos_g!=null?` · ${Math.round(j.carbohidratos_g)} g carbs · ${Math.round(j.grasa_g||0)} g fat`:''}<br><span class="muted">Confidence ${esc(conf)}. ${esc(j.nota||'')}</span></div>`;
+    const qs=(Array.isArray(j.preguntas)?j.preguntas:[]).filter(q=>typeof q==='string'&&q.trim()).slice(0,3);
+    if(qs.length&&!resp){
+      st.insertAdjacentHTML('beforeend',`<p style="margin:8px 0 4px"><b>To be more precise:</b></p>${qs.map((q,i)=>`<label for="mQ${i}">${esc(q)}</label><input id="mQ${i}" data-q="${esc(q)}" placeholder="e.g. 2">`).join('')}<button class="big" id="mRe" type="button" style="margin-top:8px">Recalculate</button>`);
+      $('#mRe').onclick=()=>{const a=[...document.querySelectorAll('[id^=mQ]')].filter(x=>x.value.trim()).map(x=>x.dataset.q+' '+x.value.trim()).join('; ');if(!a){$('#mQ0').focus();return}iaMeal(a)};
+    }
   }catch(e){if($('#mIA'))st.textContent='Could not reach the AI. Enter the values manually.'}
 }
 function addMeal(){

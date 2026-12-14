@@ -6,15 +6,16 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 const PROYECTO = 'quantum-gym-1a86a';
 const MODELO = 'claude-sonnet-5-5';
-const TOPE_DIARIO = 40;
+const TOPE_DIARIO = 60;
 
 function fallo($c, $m) { http_response_code($c); echo json_encode(['error' => $m]); exit; }
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') fallo(405, 'Solo POST');
 
 $cfgFile = null;
 foreach ([dirname(__DIR__, 2) . '/privado/quantum-gym.php', dirname(__DIR__, 3) . '/privado/quantum-gym.php', dirname(__DIR__) . '/privado/quantum-gym.php'] as $f) {
   if (is_readable($f)) { $cfgFile = $f; break; }
 }
+if (($_GET['estado'] ?? '') === '1') { $k = $cfgFile ? ((include $cfgFile)['anthropic_key'] ?? '') : ''; echo json_encode(['archivo' => (bool)$cfgFile, 'clave' => strlen($k) > 20]); exit; }
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') fallo(405, 'Solo POST');
 if (!$cfgFile) fallo(500, 'Falta el archivo privado/quantum-gym.php con la clave de la API');
 $cfg = include $cfgFile;
 $KEY = $cfg['anthropic_key'] ?? '';
@@ -56,12 +57,16 @@ if ($n >= TOPE_DIARIO) fallo(429, 'Llegaste al máximo de análisis de hoy');
 if (!preg_match('#^data:(image/(jpeg|png|webp));base64,(.+)$#', $img, $m)) fallo(400, 'Formato de imagen no válido');
 $sistema = 'Eres un nutricionista. Estimas el contenido de una comida a partir de una foto. Responde SOLO con JSON válido, sin texto extra, con estas claves: '
   . '"nombre" (descripción breve in English, max 60 characters), "kcal" (número entero), "proteina_g" (número), "carbohidratos_g" (número), "grasa_g" (número), '
-  . '"confianza" ("alta", "media" o "baja") y "nota" (one sentence in English on what you assumed, e.g. portion size). Si no es comida, devuelve {"error":"no es comida"}.';
+  . '"confianza" ("alta", "media" o "baja"), "nota" (one sentence in English on what you assumed, e.g. portion size) '
+  . 'y "preguntas": lista (0 a 3) de preguntas cortas in English sobre porciones que no se ven claras en la foto y que cambian mucho las calorías o la proteína '
+  . '(e.g. "How many eggs?", "How many cups of rice?", "Grams of chicken?", "Was it cooked with oil?"). Usa [] si la foto es clara o si la persona ya respondió. '
+  . 'Si la persona da respuestas, úsalas como verdad para recalcular. Si no es comida, devuelve {"error":"no es comida"}.';
 $body = [
-  'model' => MODELO, 'max_tokens' => 400, 'system' => $sistema,
+  'model' => MODELO, 'max_tokens' => 600, 'system' => $sistema,
   'messages' => [[ 'role' => 'user', 'content' => [
     ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $m[1], 'data' => $m[3]]],
-    ['type' => 'text', 'text' => 'Estimate this meal.' . (!empty($in['pista']) ? ' Hint from the person: ' . mb_substr($in['pista'], 0, 120) : '')]
+    ['type' => 'text', 'text' => 'Estimate this meal.' . (!empty($in['pista']) ? ' Hint from the person: ' . mb_substr($in['pista'], 0, 120) : '')
+      . (!empty($in['respuestas']) ? ' Portion answers from the person: ' . mb_substr($in['respuestas'], 0, 600) : '')]
   ]]]
 ];
 $ch = curl_init('https://api.anthropic.com/v1/messages');
