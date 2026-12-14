@@ -259,7 +259,7 @@ const anim=id=>IMG.has(id)?`<div class="anim" role="img" aria-label="Movement an
 const ACT=[['tenis','Tennis'],['z2','Long cardio (zone 2)'],['mod','Moderate cardio'],['hiit','Intense cardio'],['mov','Mobility'],['otra','Other']];
 
 /* ---------- estado ---------- */
-const EMPTY=()=>({exercises:{},config:{days:null,restC:180,restA:120,goalStrength:3,goalCardio:3,nutri:null},sessions:{},activities:{},body:{},meals:{}});
+const EMPTY=()=>({exercises:{},config:{days:null,restC:180,restA:120,goalStrength:3,goalCardio:3,nutri:null},sessions:{},activities:{},body:{},meals:{},health:{}});
 let S=EMPTY();
 let fs=null,auth=null,me=null,meEmail='',profile=null,viewUid=null,people={},unsubs=[],dbMode='cargando';
 let tab='home',curEx=null,warm=false;
@@ -272,10 +272,11 @@ const days=()=>S.config.days||BASE_DAYS;
 const sessList=()=>Object.values(S.sessions).filter(s=>!s.deleted).sort((a,b)=>(a.start||0)-(b.start||0));
 const actList=()=>Object.values(S.activities).filter(a=>!a.deleted).sort((a,b)=>a.date<b.date?-1:1);
 const bodyList=()=>Object.values(S.body).filter(b=>!b.deleted).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.t||0)-(b.t||0));
+const healthList=()=>Object.values(S.health||{}).filter(h=>h&&h.date).sort((a,b)=>a.date<b.date?-1:1);
 const active=()=>readOnly()?null:sessList().find(s=>!s.end);
 
 /* ---------- guardado en Firebase (caché sin conexión incluida) ---------- */
-const COLS=['exercises','sessions','activities','body','meals'];
+const COLS=['exercises','sessions','activities','body','meals','health'];
 const uref=uid=>fs.collection('users').doc(uid);
 function put(col,id,obj){
   if(readOnly()){toast('Viewing another profile: read only');return}
@@ -312,10 +313,16 @@ function watchInbox(){
   if(iUnsub){try{iUnsub()}catch(e){}iUnsub=null}
   const tk=profile&&profile.scaleToken;if(!tk||!me)return;
   iUnsub=fs.collection('scaleInbox').doc(tk).collection('items').onSnapshot(snap=>{
-    snap.docs.forEach(d=>{const x=d.data();if(!x||!x.weight)return;
-      const o={id:'hk-'+(x.date||today()),date:x.date||today(),t:x.t||Date.now(),src:'health'};
-      ['weight','fat','lean','bmi'].forEach(k=>{if(typeof x[k]==='number')o[k]=x[k]});
-      uref(me).collection('body').doc(o.id).set(o,{merge:true}).then(()=>d.ref.delete()).catch(e=>console.error(e));
+    snap.docs.forEach(d=>{const x=d.data();if(!x)return;const jobs=[];
+      if(typeof x.weight==='number'){
+        const o={id:'hk-'+(x.date||today()),date:x.date||today(),t:x.t||Date.now(),src:'health'};
+        ['weight','fat','lean','bmi'].forEach(k=>{if(typeof x[k]==='number')o[k]=x[k]});
+        jobs.push(uref(me).collection('body').doc(o.id).set(o,{merge:true}));
+      }
+      const day=x.day||today();const h={id:day,date:day,t:x.t||Date.now(),src:'health'};let any=false;
+      HK.forEach(([k])=>{if(typeof x[k]==='number'){h[k]=x[k];any=true}});
+      if(any)jobs.push(uref(me).collection('health').doc(day).set(h,{merge:true}));
+      Promise.all(jobs).then(()=>d.ref.delete()).catch(e=>console.error(e));
     });
   },e=>console.error(e));
 }
@@ -695,10 +702,34 @@ function parseCSV(txt){
 }
 
 
+/* ---------- Apple Watch / Salud (llega con el mismo Atajo que la báscula) ---------- */
+// sleep = horas dormidas la noche anterior; el resto, últimas 24 h hasta que se ejecuta el Atajo.
+const HK=[['sleep','Sleep','h',1],['rhr','Resting HR','bpm',0],['hrv','HRV','ms',0],['steps','Steps','',0],['energy','Active energy','kcal',0],['exercise','Exercise','min',0]];
+function healthSection(){
+  const L=healthList();
+  if(!L.length)return readOnly()?'':`<h2>Apple Watch</h2><p class="muted">When your Shortcut sends sleep, resting HR, HRV, steps, active energy and exercise minutes, they appear here, one row per day.</p>`;
+  const last=L.slice(-7),prev=L.slice(-14,-7);
+  const avg=(a,k)=>{const v=a.map(x=>x[k]).filter(v=>typeof v==='number');return v.length?v.reduce((s,x)=>s+x,0)/v.length:null};
+  const f=(v,d)=>v==null?'—':kg(Math.round(v*(d?10:1))/(d?10:1));
+  let h=`<h2>Apple Watch · last 7 days</h2><div class="kpis">`+HK.map(([k,n,u,d])=>{const a=avg(last,k),b=avg(prev,k);
+    const tr=a!=null&&b!=null&&b?Math.round((a-b)/b*100):null;
+    return `<div class="kpi"><b>${f(a,d)}${a!=null&&u?' '+u:''}</b><span>${n}${tr!=null&&tr!==0?` · ${tr>0?'+':''}${tr}% vs previous week`:''}</span></div>`}).join('')+`</div>`;
+  h+=`<div class="scroll"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr>${['Date','Sleep h','Rest HR','HRV','Steps','kcal','Ex. min'].map(x=>`<th style="text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)">${x}</th>`).join('')}</tr>${[...L].reverse().slice(0,14).map(x=>`<tr><td style="padding:6px 4px;border-bottom:1px solid var(--line)">${esc(fmtD(x.date))}</td>${HK.map(([k,,,d])=>`<td style="padding:6px 4px;border-bottom:1px solid var(--line)">${f(x[k],d)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+  h+=`<button class="big alt" id="hCsv" style="margin-top:12px">Download CSV (health + weight)</button><p class="muted">Upload this file to your Personal Performance project for coaching.</p>`;
+  return h;
+}
+function healthCSV(){
+  const rows={};healthList().forEach(x=>{rows[x.date]={...x}});
+  bodyList().forEach(b=>{if(b.weight!=null){rows[b.date]=rows[b.date]||{date:b.date};rows[b.date].weight=b.weight;if(b.fat!=null)rows[b.date].fat=b.fat}});
+  const cols=['date','sleep','rhr','hrv','steps','energy','exercise','weight','fat'];
+  const txt=[cols.join(',')].concat(Object.keys(rows).sort().map(d=>cols.map(c=>rows[d][c]==null?'':rows[d][c]).join(','))).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/csv'}));a.download='salud-'+today()+'.csv';document.body.appendChild(a);a.click();a.remove();
+}
+
 /* ---------- Tracking (báscula) ---------- */
 function rTrack(){
-  $('#ttl').textContent='Tracking';$('#sub').textContent='Weight and body composition from the scale.';
-  let h=syncNote()+bodySection();
+  $('#ttl').textContent='Tracking';$('#sub').textContent='Scale and Apple Watch, from your Shortcut.';
+  let h=syncNote()+bodySection()+healthSection();
   const b=bodyList();
   if(b.length){h+=`<h3 style="margin-top:16px">Weigh-in history</h3><div class="scroll"><table style="width:100%;border-collapse:collapse;font-size:14px"><tr>${['Date','Weight','Fat %','Muscle','Water %','Visceral'].map(x=>`<th style="text-align:left;padding:6px 4px;border-bottom:1px solid var(--line)">${x}</th>`).join('')}</tr>${[...b].reverse().slice(0,30).map(x=>`<tr>${[fmtD(x.date),x.weight,x.fat,x.muscle,x.water,x.visceral].map((v,i)=>`<td style="padding:6px 4px;border-bottom:1px solid var(--line)">${v==null?'—':esc(i?kg(v):v)}</td>`).join('')}</tr>`).join('')}</table></div>`}
   if(!readOnly())h+=`<h2>Import from Starfit</h2><p class="muted">The RunStar scale stores everything in the Starfit app. Two options today: copy the values with “Log weigh-in” (30 s), or if Starfit lets you export a CSV, upload it here. I detect date, weight, fat, muscle, water, visceral, bone, metabolism and BMI.</p><input type="file" id="csvIn" accept=".csv,.txt,text/csv">`;
@@ -952,9 +983,10 @@ document.addEventListener('click',e=>{
     case 'newTk':if(profile&&profile.scaleToken)confirmBox('Create a new token? The current Shortcut stops working until you paste the new one.','Create',newScaleToken);else newScaleToken();break;
     case 'newDay':{const n=prompt('Name of the new day','Upper + legs');if(n&&n.trim()){const ds=JSON.parse(JSON.stringify(days()));ds.push({id:'d'+uid(),name:n.trim(),hint:'Custom mix',ex:[]});put('config','config',{...S.config,days:ds});render();toast('Day created: add exercises from any group')}break}
     case 'setPw':openPw();break;
-    case 'copyJ':{const data=JSON.stringify({exercises:S.exercises,config:S.config,sessions:S.sessions,activities:S.activities,body:S.body});navigator.clipboard.writeText(data).then(()=>toast('Copied to clipboard'),()=>toast('Could not copy'));break}
+    case 'hCsv':healthCSV();break;
+    case 'copyJ':{const data=JSON.stringify({exercises:S.exercises,config:S.config,sessions:S.sessions,activities:S.activities,body:S.body,health:S.health});navigator.clipboard.writeText(data).then(()=>toast('Copied to clipboard'),()=>toast('Could not copy'));break}
     case 'impJ':modal(`<h3>Import data</h3><p class="muted">Paste a JSON backup. It is added to what you already have.</p><textarea id="iT" rows="6"></textarea><div class="two" style="margin-top:12px"><button class="big alt" id="iC">Cancel</button><button class="big" id="iS">Import</button></div>`);
-      $('#iC').onclick=closeModal;$('#iS').onclick=()=>{try{const o=JSON.parse($('#iT').value);['exercises','sessions','activities','body'].forEach(c=>Object.values(o[c]||{}).forEach(x=>x&&x.id&&put(c,String(x.id),x)));if(o.config)put('config','config',{...S.config,...o.config});closeModal();toast('Imported');render()}catch(err){toast('That text is not valid JSON')}};break;
+      $('#iC').onclick=closeModal;$('#iS').onclick=()=>{try{const o=JSON.parse($('#iT').value);['exercises','sessions','activities','body','health'].forEach(c=>Object.values(o[c]||{}).forEach(x=>x&&x.id&&put(c,String(x.id),x)));if(o.config)put('config','config',{...S.config,...o.config});closeModal();toast('Imported');render()}catch(err){toast('That text is not valid JSON')}};break;
   }
 });
 document.addEventListener('change',e=>{

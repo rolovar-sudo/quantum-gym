@@ -18,7 +18,7 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // Báscula vía Apple Health: token personal y bandeja de entrada.
+    // Báscula y Apple Watch vía Apple Health: token personal y bandeja de entrada.
     match /scaleTokens/{t} {
       allow get: if signed() && resource.data.uid == request.auth.uid;
       allow create: if signed() && request.resource.data.uid == request.auth.uid;
@@ -26,9 +26,10 @@ service cloud.firestore {
     }
     match /scaleInbox/{t}/items/{id} {
       allow create: if exists(/databases/$(database)/documents/scaleTokens/$(t))
-        && request.resource.data.keys().hasOnly(['date','weight','fat','lean','bmi','t'])
-        && request.resource.data.weight is number
-        && request.resource.data.weight > 20 && request.resource.data.weight < 400;
+        && request.resource.data.keys().hasOnly(['date','day','weight','fat','lean','bmi','t','steps','energy','exercise','rhr','hrv','sleep'])
+        && (!('weight' in request.resource.data)
+            || (request.resource.data.weight is number
+                && request.resource.data.weight > 20 && request.resource.data.weight < 400));
       allow read, delete: if signed()
         && get(/databases/$(database)/documents/scaleTokens/$(t)).data.uid == request.auth.uid;
     }
