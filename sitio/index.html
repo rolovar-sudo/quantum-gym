@@ -865,12 +865,17 @@ function suppSection(d){
   let h=`<h2>Supplements${L.length?` <span class="muted" style="font-size:15px">${done}/${L.length} ${d===today()?'today':''}</span>`:''}</h2>`;
   if(!L.length)h+=`<p class="muted">Add what you take, with your own dose. Snap the label and the AI reads the name for you.</p>`;
   WHEN.forEach(([w])=>{const g=L.filter(x=>(x.when||'Morning')===w);if(!g.length)return;
-    h+=`<div class="plan"><b>${w}</b> <span class="muted">· ${esc(g[0].time||'')}</span>${g.map(x=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)">
+    const all=g.every(x=>tk[x.id]);
+    h+=`<div class="plan"><div class="row"><b>${w}</b> <span class="muted">· ${esc(g[0].time||'')}</span><span class="sp"></span>${readOnly()?'':`<button class="ghost" data-sall="${w}" aria-pressed="${all}">${all?'✓ All taken':'Took all'}</button>`}</div>${g.map(x=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)">
       <button class="ghost" data-sk="${esc(x.id)}" aria-pressed="${!!tk[x.id]}" aria-label="Taken" style="min-width:44px;font-size:18px">${tk[x.id]?'✓':'○'}</button>
       <span class="sp" ${readOnly()?'':`data-se="${esc(x.id)}" style="cursor:pointer"`}><b>${esc(x.name)}</b>${x.brand?` <span class="muted">${esc(x.brand)}</span>`:''}<br><span class="muted">${esc(x.dose||'')}</span></span></div>`).join('')}</div>`});
+  if(!readOnly()&&L.length)h+=`<button class="big" data-sall="*" ${done===L.length?'aria-pressed="true"':''}>${done===L.length?'✓ All of today’s doses taken':'Took all of today’s doses'}</button>`;
   if(!readOnly())h+=`<div class="two"><button class="big alt" id="sAdd">+ Add supplement</button><button class="big alt" id="sIcs" ${L.length?'':'disabled'}>Reminders</button></div><button class="ghost" id="sImp" style="width:100%;margin-top:6px">Paste a list</button>`;
   return h;
 }
+function suppAll(w){if(readOnly())return;const d=nDay||today();const L=suppList().filter(x=>w==='*'||(x.when||'Morning')===w);
+  const cur=(S.suppDays||{})[d]||{id:d,taken:{}};const taken={...cur.taken};const all=L.every(x=>taken[x.id]);
+  L.forEach(x=>{if(all)delete taken[x.id];else taken[x.id]=true});put('suppDays',d,{id:d,taken});render();if(!all)toast('Marked as taken')}
 function suppTick(id){if(readOnly())return;const d=nDay||today();const cur=(S.suppDays||{})[d]||{id:d,taken:{}};const taken={...cur.taken};
   if(taken[id])delete taken[id];else taken[id]=true;put('suppDays',d,{id:d,taken});render()}
 function suppEdit(x){
@@ -1118,6 +1123,7 @@ document.addEventListener('click',e=>{
   if(d.ex){openEx(d.ex);return}
   if(d.del!==undefined){const a=active();const sets=[...a.sets];sets.splice(+d.del,1);put('sessions',a.id,{...a,sets});rEx();return}
   if(d.dels){confirmBox('Delete this session?','Delete',()=>{const s=S.sessions[d.dels];put('sessions',s.id,{...s,deleted:true});render()});return}
+  if(d.sall){suppAll(d.sall);return}
   if(d.sk){suppTick(d.sk);return}
   if(d.se){const x=S.supps[d.se];if(x)suppEdit(x);return}
   if(d.editm){const m=S.meals[d.editm];if(m)addMeal(m);return}
