@@ -265,7 +265,7 @@ const anim=id=>IMG.has(id)?`<div class="anim" role="img" aria-label="Movement an
 const ACT=[['tenis','Tennis'],['z2','Long cardio (zone 2)'],['mod','Moderate cardio'],['hiit','Intense cardio'],['mov','Mobility'],['otra','Other']];
 
 /* ---------- estado ---------- */
-const EMPTY=()=>({exercises:{},config:{days:null,restC:180,restA:120,goalStrength:3,goalCardio:3,nutri:null},sessions:{},activities:{},body:{},meals:{},health:{}});
+const EMPTY=()=>({exercises:{},config:{days:null,restC:180,restA:120,goalStrength:3,goalCardio:3,nutri:null},sessions:{},activities:{},body:{},meals:{},health:{},supps:{},suppDays:{}});
 let S=EMPTY();
 let fs=null,auth=null,me=null,meEmail='',profile=null,viewUid=null,people={},unsubs=[],dbMode='cargando';
 let tab='home',curEx=null,warm=false;
@@ -282,7 +282,7 @@ const healthList=()=>Object.values(S.health||{}).filter(h=>h&&h.date).sort((a,b)
 const active=()=>readOnly()?null:sessList().find(s=>!s.end);
 
 /* ---------- guardado en Firebase (caché sin conexión incluida) ---------- */
-const COLS=['exercises','sessions','activities','body','meals','health'];
+const COLS=['exercises','sessions','activities','body','meals','health','supps','suppDays'];
 const uref=uid=>fs.collection('users').doc(uid);
 function put(col,id,obj){
   if(readOnly()){toast('Viewing another profile: read only');return}
@@ -834,6 +834,7 @@ function rNutri(){
     h+=`<p style="margin:6px 0 10px">${rp>0?`<b>${rp} g protein</b> left`:`<b>Protein target met</b> ✓`} · ${rk>=0?`<b>${kg(rk)} kcal</b> left`:`<b>${kg(-rk)} kcal over</b>`}</p>`;}
   if(!readOnly())h+=`<button class="big" id="addMeal">Log meal with photo</button>`;
   h+=ms.length?ms.map(m=>`<div class="meal">${m.photo?`<img src="${esc(m.photo)}" alt="">`:'<div class="ph"></div>'}<div class="sp" ${readOnly()?'':`data-editm="${esc(m.id)}" style="cursor:pointer"`}><b>${esc(m.slot||'')}${m.name?' · '+esc(m.name):''}</b><div class="muted">${m.prot!=null?kg(m.prot)+' g protein':''}${m.kcal!=null?' · '+kg(m.kcal)+' kcal':''}${readOnly()?'':' · <span style="color:var(--blue,#4C8DF6)">Edit</span>'}</div></div>${readOnly()?'':`<button class="ghost" data-delm="${esc(m.id)}" aria-label="Delete meal">✕</button>`}</div>`).join(''):`<p class="muted">No meals logged this day.</p>`;
+  h+=suppSection(d);
   const pm=T.prot?Math.round(T.prot/T.n.meals):null,km=T.kcal?Math.round(T.kcal/T.n.meals/10)*10:null;
   h+=`<h2>Your daily plan</h2><p class="muted">${T.kcal?`${kg(T.kcal)} kcal and ${T.prot} g protein`:'Targets pending'} over ${T.n.meals} meals${pm?`: about ${pm} g protein and ${kg(km)} kcal each`:''}. ${T.auto?`Calculated from your weight${T.bmr&&bodyList().some(x=>x.bmr)?' and the scale’s basal metabolism':''}, ${T.n.goal==='perder'?'400 kcal below maintenance':T.n.goal==='ganar'?'400 kcal above maintenance':'at maintenance'} (p. 277) and 2.2 g protein per kg (p. 283).`:'Targets set manually.'}</p>`;
   h+=SLOTS.slice(0,T.n.meals).map(sl=>`<div class="plan"><b>${sl}</b>${pm?` <span class="muted">· ${pm} g protein · ${kg(km)} kcal</span>`:''}${PLAN[sl].map(o=>`<p>· ${esc(o)}</p>`).join('')}${sl==='Dinner'?'<p class="muted">Finish 2–3 h before bed.</p>':''}</div>`).join('');
@@ -856,6 +857,60 @@ function nSettings(){
     put('config','config',{...S.config,nutri:v});closeModal();toast('Targets saved');render()};
 }
 function shrink(file){return new Promise((res,rej)=>{const img=new Image();const u=URL.createObjectURL(file);img.onload=()=>{const k=Math.min(1,640/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.6))};img.onerror=rej;img.src=u})}
+/* ---------- Suplementos ---------- */
+const WHEN=[['Morning','08:00'],['Midday','13:30'],['Evening','19:00'],['Night','22:00']];
+const suppList=()=>Object.values(S.supps||{}).filter(x=>x&&!x.deleted).sort((a,b)=>(a.time||'').localeCompare(b.time||'')||a.name.localeCompare(b.name));
+function suppSection(d){
+  const L=suppList();const tk=((S.suppDays||{})[d]||{}).taken||{};const done=L.filter(x=>tk[x.id]).length;
+  let h=`<h2>Supplements${L.length?` <span class="muted" style="font-size:15px">${done}/${L.length} ${d===today()?'today':''}</span>`:''}</h2>`;
+  if(!L.length)h+=`<p class="muted">Add what you take, with your own dose. Snap the label and the AI reads the name for you.</p>`;
+  WHEN.forEach(([w])=>{const g=L.filter(x=>(x.when||'Morning')===w);if(!g.length)return;
+    h+=`<div class="plan"><b>${w}</b> <span class="muted">· ${esc(g[0].time||'')}</span>${g.map(x=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)">
+      <button class="ghost" data-sk="${esc(x.id)}" aria-pressed="${!!tk[x.id]}" aria-label="Taken" style="min-width:44px;font-size:18px">${tk[x.id]?'✓':'○'}</button>
+      <span class="sp" ${readOnly()?'':`data-se="${esc(x.id)}" style="cursor:pointer"`}><b>${esc(x.name)}</b>${x.brand?` <span class="muted">${esc(x.brand)}</span>`:''}<br><span class="muted">${esc(x.dose||'')}</span></span></div>`).join('')}</div>`});
+  if(!readOnly())h+=`<div class="two"><button class="big alt" id="sAdd">+ Add supplement</button><button class="big alt" id="sIcs" ${L.length?'':'disabled'}>Reminders</button></div><button class="ghost" id="sImp" style="width:100%;margin-top:6px">Paste a list</button>`;
+  return h;
+}
+function suppTick(id){if(readOnly())return;const d=nDay||today();const cur=(S.suppDays||{})[d]||{id:d,taken:{}};const taken={...cur.taken};
+  if(taken[id])delete taken[id];else taken[id]=true;put('suppDays',d,{id:d,taken});render()}
+function suppEdit(x){
+  const e=x||{id:'s'+uid(),name:'',brand:'',dose:'',when:'Morning',time:'08:00'};let photo=null;
+  modal(`<h3>${x?'Edit supplement':'Add supplement'}</h3>
+  ${x?'':`<label class="big alt" for="sF" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Photo of the label</label><input id="sF" type="file" accept="image/*" capture="environment" hidden><div id="sAI" class="muted"></div>`}
+  <label for="sN">Name</label><input id="sN" value="${esc(e.name)}" placeholder="Vitamin D3 + K2">
+  <label for="sB">Brand (optional)</label><input id="sB" value="${esc(e.brand||'')}">
+  <label for="sD">Your dose</label><input id="sD" value="${esc(e.dose||'')}" placeholder="e.g. 1 capsule">
+  <div class="two"><div><label for="sW">When</label><select id="sW">${WHEN.map(([w])=>`<option ${w===e.when?'selected':''}>${w}</option>`).join('')}</select></div><div><label for="sT">Time</label><input id="sT" type="time" value="${esc(e.time||'08:00')}"></div></div>
+  <div class="two" style="margin-top:14px">${x?'<button class="big red" id="sDel">Delete</button>':'<button class="big alt" id="sC">Cancel</button>'}<button class="big" id="sS">Save</button></div>`);
+  $('#sW').onchange=()=>{const w=WHEN.find(z=>z[0]===$('#sW').value);if(w)$('#sT').value=w[1]};
+  if($('#sC'))$('#sC').onclick=closeModal;
+  if($('#sDel'))$('#sDel').onclick=()=>{put('supps',e.id,{id:e.id,deleted:true});closeModal();render()};
+  if($('#sF'))$('#sF').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;try{photo=await shrink(f);$('#sAI').textContent='Reading the label…';
+    const j=await aiCall({modo:'suplemento',imagen:photo});if(!$('#sAI'))return;
+    if(j.nombre&&!$('#sN').value)$('#sN').value=j.nombre;if(j.marca&&!$('#sB').value)$('#sB').value=j.marca;
+    $('#sAI').textContent=j.etiqueta?'Label: '+j.etiqueta+'. Enter the dose you take.':'Enter the dose you take.'}catch(err){if($('#sAI'))$('#sAI').textContent='Could not read it: '+err.message}};
+  $('#sS').onclick=()=>{const name=$('#sN').value.trim();if(!name){$('#sN').focus();return}
+    put('supps',e.id,{id:e.id,name:name.slice(0,80),brand:$('#sB').value.trim().slice(0,60),dose:$('#sD').value.trim().slice(0,80),when:$('#sW').value,time:$('#sT').value||'08:00'});closeModal();toast('Saved');render()};
+}
+function suppImport(){
+  modal(`<h3>Paste a list</h3><p class="muted">One per line: <b>Name | dose | when</b> (Morning, Midday, Evening or Night). Optional 4th part: time.</p><textarea id="sL" rows="10" style="width:100%" placeholder="Vitamin D3 + K2 | 1 capsule | Morning"></textarea><div class="two" style="margin-top:14px"><button class="big alt" id="sC">Cancel</button><button class="big" id="sS">Import</button></div>`);
+  $('#sC').onclick=closeModal;
+  $('#sS').onclick=()=>{let n=0;$('#sL').value.split('\n').forEach(l=>{const p=l.split('|').map(x=>x.trim());if(!p[0])return;
+    const w=WHEN.find(z=>z[0].toLowerCase()===(p[2]||'').toLowerCase())||WHEN[0];const id='s'+uid();
+    put('supps',id,{id,name:p[0].slice(0,80),brand:'',dose:(p[1]||'').slice(0,80),when:w[0],time:/^\d\d:\d\d$/.test(p[3]||'')?p[3]:w[1]});n++});
+    closeModal();toast(n+' supplements added');render()};
+}
+// Recordatorios: un .ics con un evento diario por franja; el iPhone lo añade al Calendario con alerta
+function suppIcs(){
+  const L=suppList();const d=today().replace(/-/g,'');const st=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';
+  const ev=WHEN.map(([w])=>{const g=L.filter(x=>(x.when||'Morning')===w);if(!g.length)return'';const t=(g[0].time||'08:00').replace(':','');
+    return ['BEGIN:VEVENT','UID:qg-supp-'+w.toLowerCase()+'-'+me+'@quantum','DTSTAMP:'+st,'DTSTART:'+d+'T'+t+'00','DURATION:PT10M','RRULE:FREQ=DAILY',
+      'SUMMARY:Supplements · '+w,'DESCRIPTION:'+g.map(x=>x.name+(x.dose?' ('+x.dose+')':'')).join(', ').replace(/[,;]/g,m=>'\\'+m),
+      'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Supplements · '+w,'TRIGGER:PT0M','END:VALARM','END:VEVENT'].join('\r\n')}).filter(Boolean);
+  const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Quantum Performance//EN',...ev,'END:VCALENDAR'].join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'}));a.download='supplement-reminders.ics';document.body.appendChild(a);a.click();a.remove();
+  toast('Open the file to add the reminders to your calendar');
+}
 let mealItems=null;
 async function aiCall(o){const token=await auth.currentUser.getIdToken();
   const r=await fetch('analizar-comida.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,...o})});
@@ -1047,7 +1102,7 @@ function saveSet(){
 }
 
 document.addEventListener('click',e=>{
-  const b=e.target.closest('button,[data-editm]');if(!b)return;
+  const b=e.target.closest('button,[data-editm],[data-se]');if(!b)return;
   const d=b.dataset;
   if(d.tab){tab=d.tab;window.scrollTo(0,0);render();return}
   if(d.view){watch(d.view);drawWho();tab='prog';render();window.scrollTo(0,0);return}
@@ -1058,6 +1113,8 @@ document.addEventListener('click',e=>{
   if(d.ex){openEx(d.ex);return}
   if(d.del!==undefined){const a=active();const sets=[...a.sets];sets.splice(+d.del,1);put('sessions',a.id,{...a,sets});rEx();return}
   if(d.dels){confirmBox('Delete this session?','Delete',()=>{const s=S.sessions[d.dels];put('sessions',s.id,{...s,deleted:true});render()});return}
+  if(d.sk){suppTick(d.sk);return}
+  if(d.se){const x=S.supps[d.se];if(x)suppEdit(x);return}
   if(d.editm){const m=S.meals[d.editm];if(m)addMeal(m);return}
   if(d.delm){const m=S.meals[d.delm];confirmBox('Delete this meal?','Delete',()=>{put('meals',m.id,{id:m.id,date:m.date,deleted:true});render()});return}
   if(d.dela){const a=S.activities[d.dela];put('activities',a.id,{...a,deleted:true});render();return}
@@ -1102,6 +1159,9 @@ document.addEventListener('click',e=>{
     case 'hCsv':healthCSV();break;
     case 'invCode':{const name=$('#invN').value.trim(),em=$('#invE').value.trim().toLowerCase();if(!name||!em.includes('@')){toast('Enter name and email');break}
       fs.collection('invites').doc(em).set({name,by:me,at:Date.now()},{merge:true}).then(()=>makeCode(em),err=>toast('Could not invite: '+(err.code||err.message)));break}
+    case 'sAdd':suppEdit();break;
+    case 'sImp':suppImport();break;
+    case 'sIcs':suppIcs();break;
     case 'copyJ':{const data=JSON.stringify({exercises:S.exercises,config:S.config,sessions:S.sessions,activities:S.activities,body:S.body,health:S.health});navigator.clipboard.writeText(data).then(()=>toast('Copied to clipboard'),()=>toast('Could not copy'));break}
     case 'impJ':modal(`<h3>Import data</h3><p class="muted">Paste a JSON backup. It is added to what you already have.</p><textarea id="iT" rows="6"></textarea><div class="two" style="margin-top:12px"><button class="big alt" id="iC">Cancel</button><button class="big" id="iS">Import</button></div>`);
       $('#iC').onclick=closeModal;$('#iS').onclick=()=>{try{const o=JSON.parse($('#iT').value);['exercises','sessions','activities','body','health'].forEach(c=>Object.values(o[c]||{}).forEach(x=>x&&x.id&&put(c,String(x.id),x)));if(o.config)put('config','config',{...S.config,...o.config});closeModal();toast('Imported');render()}catch(err){toast('That text is not valid JSON')}};break;

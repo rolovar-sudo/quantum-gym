@@ -63,6 +63,11 @@ if ($modo === 'detectar') {
     . '"unidad": the most natural unit for the person: "g", "pieces", "cups", "tbsp", "slices" or "ml", "estimado": your best estimate as a number in that unit, '
     . '"opciones": three typical amounts in that unit from small to large}]}. Max 6 items. Include likely hidden items only if visible (sauce, oil). If it is not food, reply {"error":"no es comida"}.';
   $content = [['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $m[1], 'data' => $m[3]]], ['type' => 'text', 'text' => 'List the foods in this meal.' . $pista]];
+} elseif ($modo === 'suplemento') {
+  if (!preg_match('#^data:(image/(jpeg|png|webp));base64,(.+)$#', $img, $m)) fallo(400, 'Formato de imagen no válido');
+  $sistema = 'You read supplement labels. Reply ONLY with valid JSON: {"nombre": product name in English (max 60 chars), "marca": brand or "", '
+    . '"etiqueta": what the label states as serving and amount per serving, short, e.g. "1 capsule: 1000 mg fish oil" or ""}. Copy only what is printed; do not recommend doses. If it is not a supplement, reply {"error":"not a supplement"}.';
+  $content = [['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $m[1], 'data' => $m[3]]], ['type' => 'text', 'text' => 'Read this supplement label.']];
 } elseif ($modo === 'calcular') {
   $items = array_slice(is_array($in['items'] ?? null) ? $in['items'] : [], 0, 10);
   $lista = [];
