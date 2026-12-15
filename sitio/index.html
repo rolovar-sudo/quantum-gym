@@ -426,6 +426,12 @@ function openPw(){
       }else $('#pwMsg').innerHTML=`<p class="muted" style="margin-top:10px">Could not save: ${esc(e.code||'error')}</p>`;
     }};
 }
+function makeCode(em){const ch='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';const a=new Uint8Array(8);crypto.getRandomValues(a);const code=[...a].map(x=>ch[x%ch.length]).join('');
+    crypto.subtle.digest('SHA-256',new TextEncoder().encode(code)).then(h=>fs.collection('invites').doc(em).set({codeHash:[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join(''),codeAt:Date.now()},{merge:true})).then(()=>{
+      const txt=`Join Performance Records: open ${location.origin} → "I have an invite code". Email: ${em} · Code: ${code}`;
+      modal(`<h3>Invite code</h3><p class="muted">For ${esc(em)}. Valid 7 days, one use. Send it by WhatsApp or tell them in person.</p><p style="font:700 30px/1.2 monospace;letter-spacing:3px;text-align:center;margin:14px 0">${code}</p><button class="big" id="cCp">Copy message</button><button class="big alt" id="cOk" style="margin-top:8px">Done</button>`);
+      $('#cCp').onclick=()=>navigator.clipboard.writeText(txt).then(()=>toast('Copied'),()=>toast('Could not copy'));$('#cOk').onclick=closeModal;
+    },e=>toast('Could not create the code: '+(e.code||'error')));}
 function showInvite(msg){
   $('#login').innerHTML=`<div class="lw"><h1>Performance Records</h1><h2 style="margin:6px 0 4px">Join with your code</h2><p>Use the email you were invited with and the code you received. Choose a password for next time.</p>
   <form id="if"><label for="iE">Email</label><input id="iE" name="username" type="email" autocomplete="username" required value="${esc(localStorage.getItem('gym.email')||'')}">
@@ -679,8 +685,8 @@ function rAjus(){
   h+=`<h2>Your account</h2><div class="row">${avatar(profile,56)}<div class="sp"><b>${esc((profile&&profile.name)||'')}</b><br><span class="muted">${esc(meEmail)}</span></div><button class="ghost" id="editProf">Edit profile</button></div><p class="muted">Role: ${profile&&profile.role==='admin'?'admin':'user'}</p><p class="muted">Your data is saved to your profile and synced across your devices.${profile&&profile.role==='admin'?' As admin you can view the progress of the people you invite.':' The app admin can view your progress to support you.'}</p><div class="row"><button class="ghost" id="setPw">Set / change password</button>${pkOK()?'<button class="ghost" id="setPk">Set up Face ID</button>':''}<button class="ghost" id="logout">Sign out</button></div>`;
   if(profile&&profile.role==='admin'){
     const ppl=Object.entries(people);const inv=Object.entries(invites).filter(([e])=>!ppl.some(([,p])=>p.email===e));
-    h+=`<h2>Family & users</h2><div class="list">${ppl.map(([id,p])=>`<button class="li" data-view="${esc(id)}"><span class="sp"><b>${esc(p.name||p.email)}</b><br><span class="muted">${esc(p.email)}</span></span><span class="muted">${id===me?'you':'view progress ›'}</span></button>`).join('')}${inv.map(([e,v])=>`<div class="row muted" style="padding:8px 12px">${esc(v.name||e)} · ${esc(e)} · invitation sent <span class="sp"></span><button class="ghost" data-resend="${esc(e)}">Resend</button><button class="ghost" data-code="${esc(e)}">Code</button></div>`).join('')}</div>
-    <form id="invF"><div class="two"><div><label for="invN">Name</label><input id="invN" required placeholder="e.g. Mateo"></div><div><label for="invE">Email</label><input id="invE" type="email" required></div></div><button class="big" type="submit">Invite and send link</button></form>`;
+    h+=`<h2>Family & users</h2><div class="list">${ppl.map(([id,p])=>`<button class="li" data-view="${esc(id)}"><span class="sp"><b>${esc(p.name||p.email)}</b><br><span class="muted">${esc(p.email)}</span></span><span class="muted">${id===me?'you':'view progress ›'}</span></button>${id!==me&&p.email?`<div class="row" style="padding:0 12px 8px"><span class="sp muted">Can't sign in?</span><button class="ghost" data-recode="${esc(p.email)}" data-nm="${esc(p.name||'')}">Code</button></div>`:''}`).join('')}${inv.map(([e,v])=>`<div class="row muted" style="padding:8px 12px">${esc(v.name||e)} · ${esc(e)} · invitation sent <span class="sp"></span><button class="ghost" data-resend="${esc(e)}">Resend</button><button class="ghost" data-code="${esc(e)}">Code</button></div>`).join('')}</div>
+    <form id="invF"><div class="two"><div><label for="invN">Name</label><input id="invN" required placeholder="e.g. Mateo"></div><div><label for="invE">Email</label><input id="invE" type="email" required></div></div><button class="big" type="button" id="invCode">Invite with code (no email)</button><button class="big alt" type="submit" style="margin-top:8px">Invite and send email link</button></form>`;
   }
   {const tk=profile&&profile.scaleToken;
   h+=`<h2>Scale · Apple Health (iPhone)</h2><p class="muted">Starfit writes your weigh-ins to Apple Health. An iPhone Shortcut sends them here every day. Your personal token links the Shortcut to your profile only.</p>`+
@@ -1008,12 +1014,8 @@ document.addEventListener('click',e=>{
   const d=b.dataset;
   if(d.tab){tab=d.tab;window.scrollTo(0,0);render();return}
   if(d.view){watch(d.view);drawWho();tab='prog';render();window.scrollTo(0,0);return}
-  if(d.code){const em=d.code;const ch='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';const a=new Uint8Array(8);crypto.getRandomValues(a);const code=[...a].map(x=>ch[x%ch.length]).join('');
-    crypto.subtle.digest('SHA-256',new TextEncoder().encode(code)).then(h=>fs.collection('invites').doc(em).set({codeHash:[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join(''),codeAt:Date.now()},{merge:true})).then(()=>{
-      const txt=`Join Performance Records: open ${location.origin} → "I have an invite code". Email: ${em} · Code: ${code}`;
-      modal(`<h3>Invite code</h3><p class="muted">For ${esc(em)}. Valid 7 days, one use. Send it by WhatsApp or tell them in person.</p><p style="font:700 30px/1.2 monospace;letter-spacing:3px;text-align:center;margin:14px 0">${code}</p><button class="big" id="cCp">Copy message</button><button class="big alt" id="cOk" style="margin-top:8px">Done</button>`);
-      $('#cCp').onclick=()=>navigator.clipboard.writeText(txt).then(()=>toast('Copied'),()=>toast('Could not copy'));$('#cOk').onclick=closeModal;
-    },e=>toast('Could not create the code: '+(e.code||'error')));return}
+  if(d.code){makeCode(d.code);return}
+  if(d.recode){const em=d.recode;fs.collection('invites').doc(em).set({name:d.nm||em,by:me,at:Date.now()},{merge:true}).then(()=>makeCode(em),err=>toast('Could not do it: '+(err.code||err.message)));return}
   if(d.resend){auth.sendSignInLinkToEmail(d.resend,linkSettings()).then(()=>toast('Link resent'),err=>toast('Could not do it: '+(err.code||'')));return}
   if(d.start){const a=active();if(a)return;startSession(d.start);return}
   if(d.ex){openEx(d.ex);return}
@@ -1061,6 +1063,8 @@ document.addEventListener('click',e=>{
     case 'setPw':openPw();break;
     case 'setPk':pkRegister();break;
     case 'hCsv':healthCSV();break;
+    case 'invCode':{const name=$('#invN').value.trim(),em=$('#invE').value.trim().toLowerCase();if(!name||!em.includes('@')){toast('Enter name and email');break}
+      fs.collection('invites').doc(em).set({name,by:me,at:Date.now()},{merge:true}).then(()=>makeCode(em),err=>toast('Could not invite: '+(err.code||err.message)));break}
     case 'copyJ':{const data=JSON.stringify({exercises:S.exercises,config:S.config,sessions:S.sessions,activities:S.activities,body:S.body,health:S.health});navigator.clipboard.writeText(data).then(()=>toast('Copied to clipboard'),()=>toast('Could not copy'));break}
     case 'impJ':modal(`<h3>Import data</h3><p class="muted">Paste a JSON backup. It is added to what you already have.</p><textarea id="iT" rows="6"></textarea><div class="two" style="margin-top:12px"><button class="big alt" id="iC">Cancel</button><button class="big" id="iS">Import</button></div>`);
       $('#iC').onclick=closeModal;$('#iS').onclick=()=>{try{const o=JSON.parse($('#iT').value);['exercises','sessions','activities','body','health'].forEach(c=>Object.values(o[c]||{}).forEach(x=>x&&x.id&&put(c,String(x.id),x)));if(o.config)put('config','config',{...S.config,...o.config});closeModal();toast('Imported');render()}catch(err){toast('That text is not valid JSON')}};break;
