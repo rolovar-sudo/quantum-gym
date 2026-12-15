@@ -108,7 +108,7 @@ svg.chart{width:100%;height:220px;display:block;background:var(--card);border-ra
 .muted{color:var(--mut);font-size:14px}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:40;display:none;align-items:flex-end;justify-content:center}
 .modal.open{display:flex}
-.modal>div{background:var(--bg);width:100%;max-width:720px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom))}
+.modal>div{background:var(--bg);width:100%;max-width:720px;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:92vh;max-height:92dvh;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 label{display:block;font-weight:600;font-size:14px;margin:10px 0 4px}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .list button.li{display:flex;width:100%;text-align:left;padding:10px 12px;background:var(--card);margin:6px 0;align-items:center;gap:8px}
@@ -880,27 +880,43 @@ function askPortions(extra){
     `<label for="pqX">Anything else? (oil, sauce, drink)</label><input id="pqX" value="${esc(extra||'')}" placeholder="e.g. 1 tbsp olive oil, a glass of orange juice">
     <button class="big" id="pqGo" type="button" style="margin-top:10px">Calculate</button><div id="pqRes"></div>`;
   st.onclick=e=>{const b=e.target.closest('[data-pi]');if(!b)return;const i=+b.dataset.pi;$('#pq'+i).value=b.dataset.pv;
-    st.querySelectorAll(`[data-pi="${i}"]`).forEach(x=>x.setAttribute('aria-pressed',x===b))};
+    st.querySelectorAll(`[data-pi="${i}"]`).forEach(x=>x.setAttribute('aria-pressed',x===b));liveCalc()};
   $('#pqGo').onclick=calcPortions;
+  st.oninput=e=>{if(e.target.id&&e.target.id.startsWith('pq')&&e.target.id!=='pqX')liveCalc()};
+  if(mealItems.some(it=>it.rate))liveCalc();else calcPortions();
+}
+// Con las cifras por unidad del último cálculo, actualiza al instante al cambiar cantidades
+function liveCalc(){
+  if(!mealItems||!$('#mIA'))return;let k=mealBase.k,p=mealBase.p,c=mealBase.c,f=mealBase.f,ok=false;
+  mealItems.forEach((it,i)=>{const el=$('#pq'+i);const v=el?num(el.value):it.cantidad;const q=isNaN(v)?0:v;if(!it.rate)return;ok=true;
+    k+=q*it.rate.k;p+=q*it.rate.p;c+=q*it.rate.c;f+=q*it.rate.f});
+  if(!ok)return;
+  $('#mK').value=Math.round(k);$('#mP').value=Math.round(p);
+  const t=$('#pqTot');if(t)t.innerHTML=`<b>${Math.round(k)} kcal · ${Math.round(p)} g protein</b> · ${Math.round(c)} g carbs · ${Math.round(f)} g fat`;
 }
 async function calcPortions(){
   mealItems.forEach((it,i)=>{const v=num($('#pq'+i).value);it.cantidad=isNaN(v)?0:v});
   const extra=$('#pqX').value.trim();const res=$('#pqRes'),btn=$('#pqGo');
   btn.disabled=true;btn.textContent='Calculating…';
-  try{const j=await aiCall({modo:'calcular',items:mealItems.filter(x=>x.cantidad>0).map(({nombre,cantidad,unidad})=>({nombre,cantidad,unidad})),extra,pista:$('#mN').value.trim()});
+  const sent=mealItems.filter(x=>x.cantidad>0);
+  try{const j=await aiCall({modo:'calcular',items:sent.map(({nombre,cantidad,unidad})=>({nombre,cantidad,unidad})),extra,pista:$('#mN').value.trim()});
     if(!$('#mIA'))return;
+    const its=Array.isArray(j.items)?j.items:[];mealBase={k:+j.kcal||0,p:+j.proteina_g||0,c:+j.carbohidratos_g||0,f:+j.grasa_g||0};
+    if(its.length===sent.length)sent.forEach((it,i)=>{const x=its[i];it.rate={k:(+x.kcal||0)/it.cantidad,p:(+x.proteina_g||0)/it.cantidad,c:(+x.carbohidratos_g||0)/it.cantidad,f:(+x.grasa_g||0)/it.cantidad};
+      mealBase.k-=+x.kcal||0;mealBase.p-=+x.proteina_g||0;mealBase.c-=+x.carbohidratos_g||0;mealBase.f-=+x.grasa_g||0});
+    ['k','p','c','f'].forEach(z=>{if(mealBase[z]<0)mealBase[z]=0});
     if(j.nombre&&!$('#mN').value.trim())$('#mN').value=j.nombre;
     if(j.proteina_g!=null)$('#mP').value=Math.round(j.proteina_g);
     if(j.kcal!=null)$('#mK').value=Math.round(j.kcal);
     mealExtra=extra;
-    res.innerHTML=`<div class="banner" style="margin-top:10px"><b>${Math.round(j.kcal||0)} kcal · ${Math.round(j.proteina_g||0)} g protein</b>${j.carbohidratos_g!=null?` · ${Math.round(j.carbohidratos_g)} g carbs · ${Math.round(j.grasa_g||0)} g fat`:''}
-      ${(j.items||[]).map(x=>`<br><span class="muted">${esc(x.nombre)}: ${Math.round(x.kcal||0)} kcal, ${Math.round(x.proteina_g||0)} g protein</span>`).join('')}${j.nota?`<br><span class="muted">${esc(j.nota)}</span>`:''}</div><p class="muted">Change any amount and tap Calculate again, or Save.</p>`;
+    res.innerHTML=`<div class="banner" style="margin-top:10px"><span id="pqTot"><b>${Math.round(j.kcal||0)} kcal · ${Math.round(j.proteina_g||0)} g protein</b>${j.carbohidratos_g!=null?` · ${Math.round(j.carbohidratos_g)} g carbs · ${Math.round(j.grasa_g||0)} g fat`:''}</span>
+${j.nota?`<br><span class="muted">${esc(j.nota)}</span>`:''}</div><p class="muted">Change any amount and the totals update instantly. Tap Calculate if you add something new.</p>`;
   }catch(e){res.innerHTML=`<p class="muted">Could not calculate: ${esc(e.message)}</p>`}
   btn.disabled=false;btn.textContent='Calculate';
 }
-let mealExtra='';
+let mealExtra='',mealBase={k:0,p:0,c:0,f:0};
 function addMeal(ed){
-  mealPhoto=ed&&ed.photo||null;mealItems=ed&&ed.items?JSON.parse(JSON.stringify(ed.items)):null;mealExtra=ed&&ed.extra||'';const T=nTargets();const hr=new Date().getHours();let slot=ed&&ed.slot||(hr<11?'Breakfast':hr<15?'Lunch':hr<19?'Snack':'Dinner');
+  mealPhoto=ed&&ed.photo||null;mealItems=ed&&ed.items?JSON.parse(JSON.stringify(ed.items)):null;mealExtra=ed&&ed.extra||'';mealBase=ed&&ed.base||{k:0,p:0,c:0,f:0};const T=nTargets();const hr=new Date().getHours();let slot=ed&&ed.slot||(hr<11?'Breakfast':hr<15?'Lunch':hr<19?'Snack':'Dinner');
   modal(`<h3>${ed?'Edit meal':'Log meal'}</h3>
   <label class="big alt" for="mF" style="display:flex;align-items:center;justify-content:center;cursor:pointer">Take or choose photo</label><input id="mF" type="file" accept="image/*" capture="environment" hidden>
   <div id="mPrev"></div><div id="mIA" class="muted"></div>
@@ -915,7 +931,7 @@ function addMeal(ed){
     if(mealItems)askPortions(mealExtra);else if(mealPhoto)$('#mIA').innerHTML='<button class="big alt" type="button" id="mRedo">Ask me the portions</button>',$('#mRedo').onclick=iaMeal;}
   $('#mC').onclick=closeModal;
   $('#mS').onclick=()=>{const o={id:ed?ed.id:uid(),date:ed?ed.date:(nDay||today()),slot,name:$('#mN').value.trim().slice(0,120),t:Date.now()};
-    const pv=$('#mP').value.trim(),kv=$('#mK').value.trim();if(pv)o.prot=num(pv);if(kv)o.kcal=num(kv);if(mealPhoto)o.photo=mealPhoto;if(mealItems&&mealItems.length){o.items=mealItems;if(mealExtra)o.extra=mealExtra}
+    const pv=$('#mP').value.trim(),kv=$('#mK').value.trim();if(pv)o.prot=num(pv);if(kv)o.kcal=num(kv);if(mealPhoto)o.photo=mealPhoto;if(mealItems&&mealItems.length){o.items=mealItems;o.base=mealBase;if(mealExtra)o.extra=mealExtra}
     if(!o.photo&&!o.name){toast('Add a photo or a description');return}
     put('meals',o.id,o);closeModal();toast('Meal saved');render()};
 }

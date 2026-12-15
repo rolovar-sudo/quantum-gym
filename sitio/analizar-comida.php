@@ -71,7 +71,7 @@ if ($modo === 'detectar') {
   if (!$lista && !$extra) fallo(400, 'Faltan porciones');
   $sistema = 'You are a nutritionist. Calculate nutrition from the exact portions given, using standard food composition values (cooked weights unless stated). Reply ONLY with valid JSON: '
     . '{"nombre": short meal name in English (max 60 chars), "kcal": integer, "proteina_g": number, "carbohidratos_g": number, "grasa_g": number, '
-    . '"items": [{"nombre": string, "kcal": integer, "proteina_g": number}], "confianza": "alta", "media" or "baja", "nota": one short sentence in English on any assumption}.';
+    . '"items": one entry per portion line, in the same order, [{"nombre": string, "kcal": integer, "proteina_g": number, "carbohidratos_g": number, "grasa_g": number}], "confianza": "alta", "media" or "baja", "nota": one short sentence in English on any assumption}.';
   $content = [['type' => 'text', 'text' => "Portions:\n" . implode("\n", $lista) . ($extra ? "\nAlso: " . $extra : '') . $pista]];
 } else {
   if (!preg_match('#^data:(image/(jpeg|png|webp));base64,(.+)$#', $img, $m)) fallo(400, 'Formato de imagen no válido');
