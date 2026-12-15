@@ -942,7 +942,10 @@ function askPortions(extra){
 }
 // Con las cifras por unidad del último cálculo, actualiza al instante al cambiar cantidades
 function liveCalc(){
-  if(!mealItems||!$('#mIA'))return;let k=mealBase.k,p=mealBase.p,c=mealBase.c,f=mealBase.f,ok=false;
+  if(!mealItems||!$('#mIA'))return;
+  // Si falta la cifra por unidad de algún alimento, recalcula con la IA tras una pausa corta
+  if(mealItems.some((it,i)=>{const el=$('#pq'+i);const v=el?num(el.value):0;return v>0&&!it.rate})){clearTimeout(liveT);liveT=setTimeout(()=>{if($('#pqGo')&&!$('#pqGo').disabled)calcPortions()},900);return}
+  let k=mealBase.k,p=mealBase.p,c=mealBase.c,f=mealBase.f,ok=false;
   mealItems.forEach((it,i)=>{const el=$('#pq'+i);const v=el?num(el.value):it.cantidad;const q=isNaN(v)?0:v;if(!it.rate)return;ok=true;
     k+=q*it.rate.k;p+=q*it.rate.p;c+=q*it.rate.c;f+=q*it.rate.f});
   if(!ok)return;
@@ -957,7 +960,9 @@ async function calcPortions(){
   try{const j=await aiCall({modo:'calcular',items:sent.map(({nombre,cantidad,unidad})=>({nombre,cantidad,unidad})),extra,pista:$('#mN').value.trim()});
     if(!$('#mIA'))return;
     const its=Array.isArray(j.items)?j.items:[];mealBase={k:+j.kcal||0,p:+j.proteina_g||0,c:+j.carbohidratos_g||0,f:+j.grasa_g||0};
-    if(its.length===sent.length)sent.forEach((it,i)=>{const x=its[i];it.rate={k:(+x.kcal||0)/it.cantidad,p:(+x.proteina_g||0)/it.cantidad,c:(+x.carbohidratos_g||0)/it.cantidad,f:(+x.grasa_g||0)/it.cantidad};
+    const norm=t=>String(t||'').toLowerCase();
+    const pick=(it,i)=>its.length===sent.length?its[i]:its.find(x=>norm(x.nombre).includes(norm(it.nombre).split(' ')[0])||norm(it.nombre).includes(norm(x.nombre).split(' ')[0]));
+    sent.forEach((it,i)=>{const x=pick(it,i);if(!x)return;it.rate={k:(+x.kcal||0)/it.cantidad,p:(+x.proteina_g||0)/it.cantidad,c:(+x.carbohidratos_g||0)/it.cantidad,f:(+x.grasa_g||0)/it.cantidad};
       mealBase.k-=+x.kcal||0;mealBase.p-=+x.proteina_g||0;mealBase.c-=+x.carbohidratos_g||0;mealBase.f-=+x.grasa_g||0});
     ['k','p','c','f'].forEach(z=>{if(mealBase[z]<0)mealBase[z]=0});
     if(j.nombre&&!$('#mN').value.trim())$('#mN').value=j.nombre;
@@ -969,7 +974,7 @@ ${j.nota?`<br><span class="muted">${esc(j.nota)}</span>`:''}</div><p class="mute
   }catch(e){res.innerHTML=`<p class="muted">Could not calculate: ${esc(e.message)}</p>`}
   btn.disabled=false;btn.textContent='Calculate';
 }
-let mealExtra='',mealBase={k:0,p:0,c:0,f:0};
+let liveT=null,mealExtra='',mealBase={k:0,p:0,c:0,f:0};
 function addMeal(ed){
   mealPhoto=ed&&ed.photo||null;mealItems=ed&&ed.items?JSON.parse(JSON.stringify(ed.items)):null;mealExtra=ed&&ed.extra||'';mealBase=ed&&ed.base||{k:0,p:0,c:0,f:0};const T=nTargets();const hr=new Date().getHours();let slot=ed&&ed.slot||(hr<11?'Breakfast':hr<15?'Lunch':hr<19?'Snack':'Dinner');
   modal(`<h3>${ed?'Edit meal':'Log meal'}</h3>
