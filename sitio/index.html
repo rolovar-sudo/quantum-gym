@@ -363,10 +363,11 @@ function showLogin(msg,askEmail){
   $('#login').hidden=false;document.querySelector('main').hidden=true;document.querySelector('header.top').hidden=true;document.querySelector('nav.tabs').hidden=true;
   $('#login').innerHTML=`<div class="lw"><div class="brand" style="color:var(--mut)"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px"><circle cx="12" cy="12" r="8" fill="none" stroke="#4C8DF6" stroke-width="2.4"/><path d="M4 17c5 3 12 3 18-4" fill="none" stroke="#1FB3FB" stroke-width="2.6" stroke-linecap="round"/></svg>Quantum · Performance</div>
   <h1>Performance Records</h1><h2 style="margin:6px 0 4px">Sign in</h2><p>Already have an account? Enter your email and password. No password yet? Leave it blank and we'll email you a sign-in link. You stay signed in on this device.</p>
-  <form id="lf"><label for="lEmail">${askEmail?'Confirm your email to finish signing in':'Email'}</label><input id="lEmail" name="username" type="email" autocomplete="username" required value="${esc(localStorage.getItem('gym.email')||'')}">${askEmail?'':`<label for="lPw">Password <span class="muted">(optional)</span></label><input id="lPw" name="password" type="password" autocomplete="current-password">`}<button class="big" type="submit">Sign in</button>${askEmail?'':`<button class="ghost" type="button" id="lLink" style="width:100%;margin-top:8px">Email me a sign-in link instead</button>`}${msg?`<div class="banner" id="lMsg" style="margin-top:14px">${msg}</div>`:''}${!askEmail&&pkOK()?`<button class="big alt" type="button" id="lPk" style="margin-top:10px">Sign in with Face ID</button><div id="lMsgPk"></div>`:''}<p class="muted" style="margin-top:12px">New here? Access is by invitation: ask the admin to invite your email.</p></form></div>`;
+  <form id="lf"><label for="lEmail">${askEmail?'Confirm your email to finish signing in':'Email'}</label><input id="lEmail" name="username" type="email" autocomplete="username" required value="${esc(localStorage.getItem('gym.email')||'')}">${askEmail?'':`<label for="lPw">Password <span class="muted">(optional)</span></label><input id="lPw" name="password" type="password" autocomplete="current-password">`}<button class="big" type="submit">Sign in</button>${askEmail?'':`<button class="ghost" type="button" id="lLink" style="width:100%;margin-top:8px">Email me a sign-in link instead</button>`}${msg?`<div class="banner" id="lMsg" style="margin-top:14px">${msg}</div>`:''}${!askEmail&&pkOK()?`<button class="big alt" type="button" id="lPk" style="margin-top:10px">Sign in with Face ID</button><div id="lMsgPk"></div>`:''}${askEmail?'':`<button class="ghost" type="button" id="lInv" style="width:100%;margin-top:8px">I have an invite code</button>`}<p class="muted" style="margin-top:12px">New here? Access is by invitation: ask the admin to invite your email.</p></form></div>`;
   const sendLink=async em=>{await auth.sendSignInLinkToEmail(em,linkSettings());showLogin(`Done. Check <b>${esc(em)}</b> (and your spam folder) and open the link on this same phone. It can take a minute.`)};
   if($('#lMsg'))$('#lMsg').scrollIntoView({block:'center'});
   if($('#lPk'))$('#lPk').onclick=pkLogin;
+  if($('#lInv'))$('#lInv').onclick=()=>showInvite();
   if($('#lLink'))$('#lLink').onclick=async()=>{const em=$('#lEmail').value.trim().toLowerCase();if(!em||!em.includes('@')){showLogin('Enter your email first.');$('#lEmail').focus();return}
     $('#lLink').disabled=true;$('#lLink').textContent='Sending…';try{localStorage.setItem('gym.email',em)}catch(_){}try{await sendLink(em)}catch(err){showLogin('Could not do it: '+esc(err.message||err.code))}};
   $('#lf').onsubmit=async e=>{e.preventDefault();const em=$('#lEmail').value.trim().toLowerCase();if(!em)return;
@@ -424,6 +425,21 @@ function openPw(){
           catch(err){$('#pwLink').disabled=false;$('#pwLink').textContent='Email me a confirmation link';$('#pwMsg').insertAdjacentHTML('beforeend',`<p class="muted">Could not send: ${esc(err.code||'error')}</p>`)}};
       }else $('#pwMsg').innerHTML=`<p class="muted" style="margin-top:10px">Could not save: ${esc(e.code||'error')}</p>`;
     }};
+}
+function showInvite(msg){
+  $('#login').innerHTML=`<div class="lw"><h1>Performance Records</h1><h2 style="margin:6px 0 4px">Join with your code</h2><p>Use the email you were invited with and the code you received. Choose a password for next time.</p>
+  <form id="if"><label for="iE">Email</label><input id="iE" name="username" type="email" autocomplete="username" required value="${esc(localStorage.getItem('gym.email')||'')}">
+  <label for="iC">Invite code</label><input id="iC" autocapitalize="characters" autocomplete="one-time-code" required>
+  <label for="iP">New password (8+ characters)</label><input id="iP" name="password" type="password" autocomplete="new-password" minlength="8" required>
+  <button class="big" type="submit">Create my access</button>${msg?`<div class="banner" style="margin-top:12px">${msg}</div>`:''}<button class="ghost" type="button" id="iBack" style="width:100%;margin-top:8px">‹ Back to sign in</button></form></div>`;
+  $('#iBack').onclick=()=>showLogin();
+  $('#if').onsubmit=async e=>{e.preventDefault();const em=$('#iE').value.trim().toLowerCase(),code=$('#iC').value.trim(),pw=$('#iP').value;
+    const b=$('#if button[type=submit]');b.disabled=true;b.textContent='Creating…';
+    try{localStorage.setItem('gym.email',em)}catch(_){}
+    try{const r=await fetch('invite.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:em,code,password:pw})});
+      const j=await r.json().catch(()=>({error:'invalid response'}));if(!r.ok||j.error)throw new Error(j.error||('HTTP '+r.status));
+      await auth.signInWithEmailAndPassword(em,pw);
+    }catch(err){showInvite(esc(err.message||err.code||'error'))}};
 }
 function hideLogin(){$('#login').hidden=true;document.querySelector('main').hidden=false;document.querySelector('header.top').hidden=false;document.querySelector('nav.tabs').hidden=false}
 async function ensureProfile(user){
@@ -663,7 +679,7 @@ function rAjus(){
   h+=`<h2>Your account</h2><div class="row">${avatar(profile,56)}<div class="sp"><b>${esc((profile&&profile.name)||'')}</b><br><span class="muted">${esc(meEmail)}</span></div><button class="ghost" id="editProf">Edit profile</button></div><p class="muted">Role: ${profile&&profile.role==='admin'?'admin':'user'}</p><p class="muted">Your data is saved to your profile and synced across your devices.${profile&&profile.role==='admin'?' As admin you can view the progress of the people you invite.':' The app admin can view your progress to support you.'}</p><div class="row"><button class="ghost" id="setPw">Set / change password</button>${pkOK()?'<button class="ghost" id="setPk">Set up Face ID</button>':''}<button class="ghost" id="logout">Sign out</button></div>`;
   if(profile&&profile.role==='admin'){
     const ppl=Object.entries(people);const inv=Object.entries(invites).filter(([e])=>!ppl.some(([,p])=>p.email===e));
-    h+=`<h2>Family & users</h2><div class="list">${ppl.map(([id,p])=>`<button class="li" data-view="${esc(id)}"><span class="sp"><b>${esc(p.name||p.email)}</b><br><span class="muted">${esc(p.email)}</span></span><span class="muted">${id===me?'you':'view progress ›'}</span></button>`).join('')}${inv.map(([e,v])=>`<div class="row muted" style="padding:8px 12px">${esc(v.name||e)} · ${esc(e)} · invitation sent <span class="sp"></span><button class="ghost" data-resend="${esc(e)}">Resend</button></div>`).join('')}</div>
+    h+=`<h2>Family & users</h2><div class="list">${ppl.map(([id,p])=>`<button class="li" data-view="${esc(id)}"><span class="sp"><b>${esc(p.name||p.email)}</b><br><span class="muted">${esc(p.email)}</span></span><span class="muted">${id===me?'you':'view progress ›'}</span></button>`).join('')}${inv.map(([e,v])=>`<div class="row muted" style="padding:8px 12px">${esc(v.name||e)} · ${esc(e)} · invitation sent <span class="sp"></span><button class="ghost" data-resend="${esc(e)}">Resend</button><button class="ghost" data-code="${esc(e)}">Code</button></div>`).join('')}</div>
     <form id="invF"><div class="two"><div><label for="invN">Name</label><input id="invN" required placeholder="e.g. Mateo"></div><div><label for="invE">Email</label><input id="invE" type="email" required></div></div><button class="big" type="submit">Invite and send link</button></form>`;
   }
   {const tk=profile&&profile.scaleToken;
@@ -992,6 +1008,12 @@ document.addEventListener('click',e=>{
   const d=b.dataset;
   if(d.tab){tab=d.tab;window.scrollTo(0,0);render();return}
   if(d.view){watch(d.view);drawWho();tab='prog';render();window.scrollTo(0,0);return}
+  if(d.code){const em=d.code;const ch='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';const a=new Uint8Array(8);crypto.getRandomValues(a);const code=[...a].map(x=>ch[x%ch.length]).join('');
+    crypto.subtle.digest('SHA-256',new TextEncoder().encode(code)).then(h=>fs.collection('invites').doc(em).set({codeHash:[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join(''),codeAt:Date.now()},{merge:true})).then(()=>{
+      const txt=`Join Performance Records: open ${location.origin} → "I have an invite code". Email: ${em} · Code: ${code}`;
+      modal(`<h3>Invite code</h3><p class="muted">For ${esc(em)}. Valid 7 days, one use. Send it by WhatsApp or tell them in person.</p><p style="font:700 30px/1.2 monospace;letter-spacing:3px;text-align:center;margin:14px 0">${code}</p><button class="big" id="cCp">Copy message</button><button class="big alt" id="cOk" style="margin-top:8px">Done</button>`);
+      $('#cCp').onclick=()=>navigator.clipboard.writeText(txt).then(()=>toast('Copied'),()=>toast('Could not copy'));$('#cOk').onclick=closeModal;
+    },e=>toast('Could not create the code: '+(e.code||'error')));return}
   if(d.resend){auth.sendSignInLinkToEmail(d.resend,linkSettings()).then(()=>toast('Link resent'),err=>toast('Could not do it: '+(err.code||'')));return}
   if(d.start){const a=active();if(a)return;startSession(d.start);return}
   if(d.ex){openEx(d.ex);return}
