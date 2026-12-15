@@ -363,9 +363,10 @@ function showLogin(msg,askEmail){
   $('#login').hidden=false;document.querySelector('main').hidden=true;document.querySelector('header.top').hidden=true;document.querySelector('nav.tabs').hidden=true;
   $('#login').innerHTML=`<div class="lw"><div class="brand" style="color:var(--mut)"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px"><circle cx="12" cy="12" r="8" fill="none" stroke="#4C8DF6" stroke-width="2.4"/><path d="M4 17c5 3 12 3 18-4" fill="none" stroke="#1FB3FB" stroke-width="2.6" stroke-linecap="round"/></svg>Quantum · Performance</div>
   <h1>Performance Records</h1><h2 style="margin:6px 0 4px">Sign in</h2><p>Already have an account? Enter your email and password. No password yet? Leave it blank and we'll email you a sign-in link. You stay signed in on this device.</p>
-  <form id="lf"><label for="lEmail">${askEmail?'Confirm your email to finish signing in':'Email'}</label><input id="lEmail" name="username" type="email" autocomplete="username" required value="${esc(localStorage.getItem('gym.email')||'')}">${askEmail?'':`<label for="lPw">Password <span class="muted">(optional)</span></label><input id="lPw" name="password" type="password" autocomplete="current-password">`}<button class="big" type="submit">Sign in</button>${askEmail?'':`<button class="ghost" type="button" id="lLink" style="width:100%;margin-top:8px">Email me a sign-in link instead</button>`}${msg?`<div class="banner" id="lMsg" style="margin-top:14px">${msg}</div>`:''}<p class="muted" style="margin-top:12px">New here? Access is by invitation: ask the admin to invite your email.</p></form></div>`;
+  <form id="lf"><label for="lEmail">${askEmail?'Confirm your email to finish signing in':'Email'}</label><input id="lEmail" name="username" type="email" autocomplete="username" required value="${esc(localStorage.getItem('gym.email')||'')}">${askEmail?'':`<label for="lPw">Password <span class="muted">(optional)</span></label><input id="lPw" name="password" type="password" autocomplete="current-password">`}<button class="big" type="submit">Sign in</button>${askEmail?'':`<button class="ghost" type="button" id="lLink" style="width:100%;margin-top:8px">Email me a sign-in link instead</button>`}${msg?`<div class="banner" id="lMsg" style="margin-top:14px">${msg}</div>`:''}${!askEmail&&pkOK()?`<button class="big alt" type="button" id="lPk" style="margin-top:10px">Sign in with Face ID</button><div id="lMsgPk"></div>`:''}<p class="muted" style="margin-top:12px">New here? Access is by invitation: ask the admin to invite your email.</p></form></div>`;
   const sendLink=async em=>{await auth.sendSignInLinkToEmail(em,linkSettings());showLogin(`Done. Check <b>${esc(em)}</b> (and your spam folder) and open the link on this same phone. It can take a minute.`)};
   if($('#lMsg'))$('#lMsg').scrollIntoView({block:'center'});
+  if($('#lPk'))$('#lPk').onclick=pkLogin;
   if($('#lLink'))$('#lLink').onclick=async()=>{const em=$('#lEmail').value.trim().toLowerCase();if(!em||!em.includes('@')){showLogin('Enter your email first.');$('#lEmail').focus();return}
     $('#lLink').disabled=true;$('#lLink').textContent='Sending…';try{localStorage.setItem('gym.email',em)}catch(_){}try{await sendLink(em)}catch(err){showLogin('Could not do it: '+esc(err.message||err.code))}};
   $('#lf').onsubmit=async e=>{e.preventDefault();const em=$('#lEmail').value.trim().toLowerCase();if(!em)return;
@@ -375,6 +376,39 @@ function showLogin(msg,askEmail){
       if(askEmail){await auth.signInWithEmailLink(em,location.href);history.replaceState(null,'',location.pathname)}
       else{const pw=$('#lPw')?$('#lPw').value:'';if(pw)await auth.signInWithEmailAndPassword(em,pw);else await sendLink(em)}
     }catch(err){const c=err.code||'';showLogin(/wrong-password|invalid-credential|invalid-login|user-not-found/.test(c)?'Email or password not recognised. No password set yet? Use the sign-in link, then set one in Settings.':'Could not do it: '+esc(err.message||c),askEmail)}};
+}
+/* ---------- Face ID / passkeys ---------- */
+const b64u={enc:b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''),
+  dec:s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4)),c=>c.charCodeAt(0))};
+const pkOK=()=>!!(window.PublicKeyCredential&&navigator.credentials);
+async function pkPost(o){const r=await fetch('passkey.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(o)});const j=await r.json().catch(()=>({error:'invalid response'}));if(!r.ok||j.error)throw new Error(j.error||('HTTP '+r.status));return j}
+async function pkRegister(){
+  if(!pkOK()){toast('This browser does not support Face ID sign-in');return}
+  try{
+    const token=await auth.currentUser.getIdToken();
+    const o=await pkPost({accion:'registro-opciones',token,nombre:(profile&&profile.name)||meEmail});
+    const cred=await navigator.credentials.create({publicKey:{challenge:b64u.dec(o.challenge),rp:o.rp,
+      user:{id:b64u.dec(o.user.id),name:o.user.name,displayName:o.user.displayName},
+      pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+      authenticatorSelection:{residentKey:'required',requireResidentKey:true,userVerification:'required'},attestation:'none',timeout:60000}});
+    const rs=cred.response;
+    if(!rs.getPublicKey||!rs.getAuthenticatorData)throw new Error('Update your browser to use Face ID sign-in');
+    await pkPost({accion:'registro',token:await auth.currentUser.getIdToken(),reto_id:o.reto_id,id:cred.id,
+      clientDataJSON:b64u.enc(rs.clientDataJSON),authenticatorData:b64u.enc(rs.getAuthenticatorData()),publicKey:b64u.enc(rs.getPublicKey())});
+    try{localStorage.setItem('gym.pk','1')}catch(_){}
+    toast('Face ID ready. Next time tap "Sign in with Face ID".');
+  }catch(e){if(e.name==='NotAllowedError')return;toast('Could not set up Face ID: '+(e.message||e.name))}
+}
+async function pkLogin(){
+  const box=$('#lMsgPk');const say=m=>{if(box)box.innerHTML=m?`<div class="banner" style="margin-top:12px">${m}</div>`:''};
+  try{
+    say('Waiting for Face ID…');
+    const o=await pkPost({accion:'entrar-opciones'});
+    const a=await navigator.credentials.get({publicKey:{challenge:b64u.dec(o.challenge),rpId:o.rpId,userVerification:'required',timeout:60000}});
+    const rs=a.response;
+    const j=await pkPost({accion:'entrar',reto_id:o.reto_id,id:a.id,clientDataJSON:b64u.enc(rs.clientDataJSON),authenticatorData:b64u.enc(rs.authenticatorData),signature:b64u.enc(rs.signature)});
+    say('Signing in…');await auth.signInWithCustomToken(j.customToken);
+  }catch(e){say(e.name==='NotAllowedError'?'':esc(e.message||e.name))}
 }
 function openPw(){
   modal(`<h3>Password</h3><p class="muted">Lets you sign in with email + password, no link needed. At least 8 characters.</p><label for="pw1">New password</label><input id="pw1" type="password" autocomplete="new-password"><label for="pw2">Repeat</label><input id="pw2" type="password" autocomplete="new-password"><div id="pwMsg"></div><div class="two" style="margin-top:14px"><button class="big alt" id="pwC">Cancel</button><button class="big" id="pwS">Save</button></div>`);
@@ -626,7 +660,7 @@ function rAjus(){
   $('#ttl').textContent='Settings';$('#sub').textContent='Account, routine, exercises and rest.';
   const all=exAll();const c=S.config;
   let h=syncNote();
-  h+=`<h2>Your account</h2><div class="row">${avatar(profile,56)}<div class="sp"><b>${esc((profile&&profile.name)||'')}</b><br><span class="muted">${esc(meEmail)}</span></div><button class="ghost" id="editProf">Edit profile</button></div><p class="muted">Role: ${profile&&profile.role==='admin'?'admin':'user'}</p><p class="muted">Your data is saved to your profile and synced across your devices.${profile&&profile.role==='admin'?' As admin you can view the progress of the people you invite.':' The app admin can view your progress to support you.'}</p><div class="row"><button class="ghost" id="setPw">Set / change password</button><button class="ghost" id="logout">Sign out</button></div>`;
+  h+=`<h2>Your account</h2><div class="row">${avatar(profile,56)}<div class="sp"><b>${esc((profile&&profile.name)||'')}</b><br><span class="muted">${esc(meEmail)}</span></div><button class="ghost" id="editProf">Edit profile</button></div><p class="muted">Role: ${profile&&profile.role==='admin'?'admin':'user'}</p><p class="muted">Your data is saved to your profile and synced across your devices.${profile&&profile.role==='admin'?' As admin you can view the progress of the people you invite.':' The app admin can view your progress to support you.'}</p><div class="row"><button class="ghost" id="setPw">Set / change password</button>${pkOK()?'<button class="ghost" id="setPk">Set up Face ID</button>':''}<button class="ghost" id="logout">Sign out</button></div>`;
   if(profile&&profile.role==='admin'){
     const ppl=Object.entries(people);const inv=Object.entries(invites).filter(([e])=>!ppl.some(([,p])=>p.email===e));
     h+=`<h2>Family & users</h2><div class="list">${ppl.map(([id,p])=>`<button class="li" data-view="${esc(id)}"><span class="sp"><b>${esc(p.name||p.email)}</b><br><span class="muted">${esc(p.email)}</span></span><span class="muted">${id===me?'you':'view progress ›'}</span></button>`).join('')}${inv.map(([e,v])=>`<div class="row muted" style="padding:8px 12px">${esc(v.name||e)} · ${esc(e)} · invitation sent <span class="sp"></span><button class="ghost" data-resend="${esc(e)}">Resend</button></div>`).join('')}</div>
@@ -1003,6 +1037,7 @@ document.addEventListener('click',e=>{
     case 'newTk':if(profile&&profile.scaleToken)confirmBox('Create a new token? The current Shortcut stops working until you paste the new one.','Create',newScaleToken);else newScaleToken();break;
     case 'newDay':{const n=prompt('Name of the new day','Upper + legs');if(n&&n.trim()){const ds=JSON.parse(JSON.stringify(days()));ds.push({id:'d'+uid(),name:n.trim(),hint:'Custom mix',ex:[]});put('config','config',{...S.config,days:ds});render();toast('Day created: add exercises from any group')}break}
     case 'setPw':openPw();break;
+    case 'setPk':pkRegister();break;
     case 'hCsv':healthCSV();break;
     case 'copyJ':{const data=JSON.stringify({exercises:S.exercises,config:S.config,sessions:S.sessions,activities:S.activities,body:S.body,health:S.health});navigator.clipboard.writeText(data).then(()=>toast('Copied to clipboard'),()=>toast('Could not copy'));break}
     case 'impJ':modal(`<h3>Import data</h3><p class="muted">Paste a JSON backup. It is added to what you already have.</p><textarea id="iT" rows="6"></textarea><div class="two" style="margin-top:12px"><button class="big alt" id="iC">Cancel</button><button class="big" id="iS">Import</button></div>`);
