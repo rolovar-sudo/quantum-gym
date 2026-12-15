@@ -24,7 +24,8 @@ if (!$KEY) fallo(500, 'La clave de la API está vacía');
 $in = json_decode(file_get_contents('php://input'), true);
 $token = $in['token'] ?? '';
 $img = $in['imagen'] ?? '';
-if (!$token || !$img) fallo(400, 'Faltan datos');
+$modo = $in['modo'] ?? 'foto';
+if (!$token || ($modo !== 'calcular' && !$img)) fallo(400, 'Faltan datos');
 if (strlen($img) > 1500000) fallo(413, 'Imagen demasiado grande');
 
 // --- Verificar el token de Firebase (RS256, certificados públicos de Google) ---
@@ -54,21 +55,30 @@ if ($n >= TOPE_DIARIO) fallo(429, 'Llegaste al máximo de análisis de hoy');
 @file_put_contents($cupo, $n + 1);
 
 // --- Llamar a Claude ---
-if (!preg_match('#^data:(image/(jpeg|png|webp));base64,(.+)$#', $img, $m)) fallo(400, 'Formato de imagen no válido');
-$sistema = 'Eres un nutricionista. Estimas el contenido de una comida a partir de una foto. Responde SOLO con JSON válido, sin texto extra, con estas claves: '
-  . '"nombre" (descripción breve in English, max 60 characters), "kcal" (número entero), "proteina_g" (número), "carbohidratos_g" (número), "grasa_g" (número), '
-  . '"confianza" ("alta", "media" o "baja"), "nota" (one sentence in English on what you assumed, e.g. portion size) '
-  . 'y "preguntas": lista (0 a 3) de preguntas cortas in English sobre porciones que no se ven claras en la foto y que cambian mucho las calorías o la proteína '
-  . '(e.g. "How many eggs?", "How many cups of rice?", "Grams of chicken?", "Was it cooked with oil?"). Usa [] si la foto es clara o si la persona ya respondió. '
-  . 'Si la persona da respuestas, úsalas como verdad para recalcular. Si no es comida, devuelve {"error":"no es comida"}.';
-$body = [
-  'model' => MODELO, 'max_tokens' => 600, 'system' => $sistema,
-  'messages' => [[ 'role' => 'user', 'content' => [
-    ['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $m[1], 'data' => $m[3]]],
-    ['type' => 'text', 'text' => 'Estimate this meal.' . (!empty($in['pista']) ? ' Hint from the person: ' . mb_substr($in['pista'], 0, 120) : '')
-      . (!empty($in['respuestas']) ? ' Portion answers from the person: ' . mb_substr($in['respuestas'], 0, 600) : '')]
-  ]]]
-];
+$pista = !empty($in['pista']) ? ' Hint from the person: ' . mb_substr($in['pista'], 0, 120) : '';
+if ($modo === 'detectar') {
+  if (!preg_match('#^data:(image/(jpeg|png|webp));base64,(.+)$#', $img, $m)) fallo(400, 'Formato de imagen no válido');
+  $sistema = 'You are a nutritionist. Identify each separate food or drink in the photo so the person can tell you the real portion. Reply ONLY with valid JSON: '
+    . '{"nombre": short meal name (max 60 chars), "items": [{"nombre": food name in English, "pregunta": a short natural question in English about the amount, e.g. "How much chicken?" or "How many eggs?", '
+    . '"unidad": the most natural unit for the person: "g", "pieces", "cups", "tbsp", "slices" or "ml", "estimado": your best estimate as a number in that unit, '
+    . '"opciones": three typical amounts in that unit from small to large}]}. Max 6 items. Include likely hidden items only if visible (sauce, oil). If it is not food, reply {"error":"no es comida"}.';
+  $content = [['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $m[1], 'data' => $m[3]]], ['type' => 'text', 'text' => 'List the foods in this meal.' . $pista]];
+} elseif ($modo === 'calcular') {
+  $items = array_slice(is_array($in['items'] ?? null) ? $in['items'] : [], 0, 10);
+  $lista = [];
+  foreach ($items as $it) $lista[] = mb_substr((string)($it['nombre'] ?? ''), 0, 60) . ': ' . (float)($it['cantidad'] ?? 0) . ' ' . mb_substr((string)($it['unidad'] ?? ''), 0, 10);
+  $extra = mb_substr((string)($in['extra'] ?? ''), 0, 200);
+  if (!$lista && !$extra) fallo(400, 'Faltan porciones');
+  $sistema = 'You are a nutritionist. Calculate nutrition from the exact portions given, using standard food composition values (cooked weights unless stated). Reply ONLY with valid JSON: '
+    . '{"nombre": short meal name in English (max 60 chars), "kcal": integer, "proteina_g": number, "carbohidratos_g": number, "grasa_g": number, '
+    . '"items": [{"nombre": string, "kcal": integer, "proteina_g": number}], "confianza": "alta", "media" or "baja", "nota": one short sentence in English on any assumption}.';
+  $content = [['type' => 'text', 'text' => "Portions:\n" . implode("\n", $lista) . ($extra ? "\nAlso: " . $extra : '') . $pista]];
+} else {
+  if (!preg_match('#^data:(image/(jpeg|png|webp));base64,(.+)$#', $img, $m)) fallo(400, 'Formato de imagen no válido');
+  $sistema = 'Eres un nutricionista. Estimas el contenido de una comida a partir de una foto. Responde SOLO con JSON válido con las claves "nombre" (in English), "kcal", "proteina_g", "carbohidratos_g", "grasa_g", "confianza" ("alta","media","baja"), "nota" (English). Si no es comida, devuelve {"error":"no es comida"}.';
+  $content = [['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $m[1], 'data' => $m[3]]], ['type' => 'text', 'text' => 'Estimate this meal.' . $pista . (!empty($in['respuestas']) ? ' Portion answers: ' . mb_substr($in['respuestas'], 0, 600) : '')]];
+}
+$body = ['model' => MODELO, 'max_tokens' => 700, 'system' => $sistema, 'messages' => [['role' => 'user', 'content' => $content]]];
 $ch = curl_init('https://api.anthropic.com/v1/messages');
 curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 60,
   CURLOPT_HTTPHEADER => ['content-type: application/json', 'x-api-key: ' . $KEY, 'anthropic-version: 2023-06-01'],
