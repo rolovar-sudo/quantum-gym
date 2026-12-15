@@ -6,6 +6,10 @@
 <title>Quantum · Performance Records</title>
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Performance">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="claude:search" content="Performance Records: mobile app to log gym workouts (sets, reps, weight in kg) with progressive-overload suggestions, PRs and weekly volume; nutrition targets with meal photo logging; and body weight and composition tracking. Dark blue athletic style.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
@@ -359,7 +363,7 @@ function showLogin(msg,askEmail){
   $('#login').hidden=false;document.querySelector('main').hidden=true;document.querySelector('header.top').hidden=true;document.querySelector('nav.tabs').hidden=true;
   $('#login').innerHTML=`<div class="lw"><div class="brand" style="color:var(--mut)"><svg viewBox="0 0 24 24" aria-hidden="true" style="width:22px;height:22px"><circle cx="12" cy="12" r="8" fill="none" stroke="#4C8DF6" stroke-width="2.4"/><path d="M4 17c5 3 12 3 18-4" fill="none" stroke="#1FB3FB" stroke-width="2.6" stroke-linecap="round"/></svg>Quantum · Performance</div>
   <h1>Performance Records</h1><h2 style="margin:6px 0 4px">Sign in</h2><p>Already have an account? Enter your email and password. No password yet? Leave it blank and we'll email you a sign-in link. You stay signed in on this device.</p>
-  <form id="lf"><label for="lEmail">${askEmail?'Confirm your email to finish signing in':'Email'}</label><input id="lEmail" type="email" autocomplete="email" required value="${esc(localStorage.getItem('gym.email')||'')}">${askEmail?'':`<label for="lPw">Password <span class="muted">(optional)</span></label><input id="lPw" type="password" autocomplete="current-password">`}<button class="big" type="submit">Sign in</button>${askEmail?'':`<button class="ghost" type="button" id="lLink" style="width:100%;margin-top:8px">Email me a sign-in link instead</button>`}${msg?`<div class="banner" id="lMsg" style="margin-top:14px">${msg}</div>`:''}<p class="muted" style="margin-top:12px">New here? Access is by invitation: ask the admin to invite your email.</p></form></div>`;
+  <form id="lf"><label for="lEmail">${askEmail?'Confirm your email to finish signing in':'Email'}</label><input id="lEmail" name="username" type="email" autocomplete="username" required value="${esc(localStorage.getItem('gym.email')||'')}">${askEmail?'':`<label for="lPw">Password <span class="muted">(optional)</span></label><input id="lPw" name="password" type="password" autocomplete="current-password">`}<button class="big" type="submit">Sign in</button>${askEmail?'':`<button class="ghost" type="button" id="lLink" style="width:100%;margin-top:8px">Email me a sign-in link instead</button>`}${msg?`<div class="banner" id="lMsg" style="margin-top:14px">${msg}</div>`:''}<p class="muted" style="margin-top:12px">New here? Access is by invitation: ask the admin to invite your email.</p></form></div>`;
   const sendLink=async em=>{await auth.sendSignInLinkToEmail(em,linkSettings());showLogin(`Done. Check <b>${esc(em)}</b> (and your spam folder) and open the link on this same phone. It can take a minute.`)};
   if($('#lMsg'))$('#lMsg').scrollIntoView({block:'center'});
   if($('#lLink'))$('#lLink').onclick=async()=>{const em=$('#lEmail').value.trim().toLowerCase();if(!em||!em.includes('@')){showLogin('Enter your email first.');$('#lEmail').focus();return}
