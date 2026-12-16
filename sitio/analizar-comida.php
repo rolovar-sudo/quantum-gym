@@ -63,6 +63,16 @@ if ($modo === 'detectar') {
     . '"unidad": the most natural unit for the person: "g", "pieces", "cups", "tbsp", "slices" or "ml", "estimado": your best estimate as a number in that unit, '
     . '"opciones": three typical amounts in that unit from small to large}]}. Max 6 items. Include likely hidden items only if visible (sauce, oil). If it is not food, reply {"error":"no es comida"}.';
   $content = [['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $m[1], 'data' => $m[3]]], ['type' => 'text', 'text' => 'List the foods in this meal.' . $pista]];
+} elseif ($modo === 'equipo') {
+  if (!preg_match('#^data:(image/(jpeg|png|webp));base64,(.+)$#', $img, $m)) fallo(400, 'Formato de imagen no válido');
+  $lista = [];
+  foreach (array_slice(is_array($in['ejercicios'] ?? null) ? $in['ejercicios'] : [], 0, 150) as $e) $lista[] = preg_replace('/[^A-Za-z0-9_]/', '', (string)($e['id'] ?? '')) . ': ' . mb_substr((string)($e['name'] ?? ''), 0, 60);
+  $sistema = 'You identify gym equipment from a photo and the main strength exercise done on it. Reply ONLY with valid JSON: '
+    . '{"equipo": short name of the machine in English, "match_id": the id from the list below if one exercise in it is clearly the same movement on the same kind of equipment, else null, '
+    . '"nombre": exercise name in English (max 50 chars, e.g. "Chest press machine"), "grupo": one of Legs, Calves, Chest, Back, Shoulders, Biceps, Triceps, Core, '
+    . '"tipo": "C" for compound (multi-joint) or "A" for isolation, "salto_kg": typical weight step (number, 5 for plate-loaded or stack machines, 2.5 for barbells, 2 for dumbbells), "nota": one short sentence in English}. '
+    . 'If it is not gym equipment, reply {"error":"not gym equipment"}. Existing exercises:' . "\n" . implode("\n", $lista);
+  $content = [['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $m[1], 'data' => $m[3]]], ['type' => 'text', 'text' => 'What machine is this?']];
 } elseif ($modo === 'suplemento') {
   if (!preg_match('#^data:(image/(jpeg|png|webp));base64,(.+)$#', $img, $m)) fallo(400, 'Formato de imagen no válido');
   $sistema = 'You read supplement labels. Reply ONLY with valid JSON: {"nombre": product name in English (max 60 chars), "marca": brand or "", '

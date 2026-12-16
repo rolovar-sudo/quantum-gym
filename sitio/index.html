@@ -263,7 +263,7 @@ const BASE_DAYS=[
  {id:'completo',name:'Full body',hint:'Travel week',ex:['goblet','flexiones','remomanc','hombromanc']}
 ];
 const IMG=new Set(BASE.map(e=>e.id));
-const anim=id=>IMG.has(id)?`<div class="anim" role="img" aria-label="Movement animation"><img src="img/${id}-0.webp" alt=""><img class="b" src="img/${id}-1.webp" alt=""></div>`:'';
+const anim=id=>IMG.has(id)?`<div class="anim" role="img" aria-label="Movement animation"><img src="img/${id}-0.webp" alt=""><img class="b" src="img/${id}-1.webp" alt=""></div>`:((exAll()[id]||{}).photo?`<div class="anim"><img src="${esc(exAll()[id].photo)}" alt="Machine photo"></div>`:'');
 const ACT=[['tenis','Tennis'],['z2','Long cardio (zone 2)'],['mod','Moderate cardio'],['hiit','Intense cardio'],['mov','Mobility'],['otra','Other']];
 
 /* ---------- estado ---------- */
@@ -580,7 +580,7 @@ function rHoy(){
   }else{
     const ids=[...new Set([...(a.exIds||[]),...(a.sets||[]).map(x=>x.ex)])];
     h+=ids.map(id=>{const e=all[id];if(!e)return'';const done=(a.sets||[]).filter(x=>x.ex===id&&!x.warm);const sg=suggest(id);
-      return `<button class="ex" data-ex="${esc(id)}">${IMG.has(id)?`<img class="thumb" src="img/${id}-0.webp" alt="">`:''}<div class="sp"><div class="n">${esc(e.name)}</div><div class="s">${done.length?done.map(x=>kg(x.w)+'×'+x.r).join(' · '):(sg.first?'First time':'Target: '+esc(sg.txt))}</div><div class="dots">${[0,1,2].map(i=>`<i class="${i<done.length?'on':''}"></i>`).join('')}</div></div>${sg.up&&!done.length?'<span class="tag up">Go up</span>':''}${e.kind==='C'?'<span class="tag c">C</span>':'<span class="tag">A</span>'}</button>`}).join('');
+      return `<button class="ex" data-ex="${esc(id)}">${IMG.has(id)?`<img class="thumb" src="img/${id}-0.webp" alt="">`:(e.photo?`<img class="thumb" src="${esc(e.photo)}" alt="">`:'')}<div class="sp"><div class="n">${esc(e.name)}</div><div class="s">${done.length?done.map(x=>kg(x.w)+'×'+x.r).join(' · '):(sg.first?'First time':'Target: '+esc(sg.txt))}</div><div class="dots">${[0,1,2].map(i=>`<i class="${i<done.length?'on':''}"></i>`).join('')}</div></div>${sg.up&&!done.length?'<span class="tag up">Go up</span>':''}${e.kind==='C'?'<span class="tag c">C</span>':'<span class="tag">A</span>'}</button>`}).join('');
     h+=`<button class="big alt" id="addEx">+ Add exercise (any muscle group)</button><button class="big" id="finish">Finish session</button><button class="ghost" id="cancelS" style="width:100%">Discard session</button>`;
   }
   $('#v-hoy').innerHTML=h;
@@ -1102,15 +1102,24 @@ $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()})
 function confirmBox(msg,yes,fn){modal(`<h3>${esc(msg)}</h3><div class="two" style="margin-top:14px"><button class="big alt" id="mNo">Cancel</button><button class="big red" id="mYes">${esc(yes)}</button></div>`);$('#mNo').onclick=closeModal;$('#mYes').onclick=()=>{closeModal();fn()}}
 function pickEx(title,fn){
   const all=exAll();
-  modal(`<h3>${esc(title)}</h3><input id="pq" placeholder="Search" style="margin:10px 0"><div class="list" id="pl" style="max-height:50vh;overflow:auto"></div><button class="big alt" id="pNew">+ Create new exercise</button>`);
+  modal(`<h3>${esc(title)}</h3><input id="pq" placeholder="Search" style="margin:10px 0"><div class="list" id="pl" style="max-height:50vh;overflow:auto"></div><label class="big alt" for="pCam" style="display:flex;align-items:center;justify-content:center;cursor:pointer;margin-top:8px">📷 Identify a machine by photo</label><input id="pCam" type="file" accept="image/*" capture="environment" hidden><div id="pAI" class="muted"></div><button class="big alt" id="pNew">+ Create new exercise</button>`);
+  $('#pCam').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;const st=$('#pAI');st.textContent='Looking at the machine…';
+    try{const photo=await shrink(f);const j=await aiCall({modo:'equipo',imagen:photo,ejercicios:Object.values(all).filter(e=>!e.archived).map(e=>({id:e.id,name:e.name}))});
+      if(!$('#pAI'))return;
+      if(j.match_id&&all[j.match_id]){st.innerHTML=`<div class="banner" style="margin-top:8px">It's <b>${esc(all[j.match_id].name)}</b>${j.equipo?' ('+esc(j.equipo)+')':''}, already in your library.</div><button class="big" id="pUse" type="button">Use it</button>`;
+        $('#pUse').onclick=()=>{closeModal();fn(j.match_id)};}
+      else{const g=GROUPS.includes(j.grupo)?j.grupo:'Chest',k=j.tipo==='A'?'A':'C';
+        editEx(null,fn,{name:String(j.nombre||j.equipo||'').slice(0,60),group:g,kind:k,inc:+j.salto_kg||5,photo:await shrinkTo(f,320,0.6)});toast('New machine: check the details and save')}
+    }catch(e){if($('#pAI'))st.textContent='Could not identify it: '+e.message}};
   const draw=()=>{const q=$('#pq').value.toLowerCase();$('#pl').innerHTML=Object.values(all).filter(e=>!e.archived&&(e.name+' '+e.group).toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name)).map(e=>`<button class="li" data-p="${esc(e.id)}"><span class="sp">${esc(e.name)}</span><span class="muted">${esc(e.group)}</span></button>`).join('')};
   draw();$('#pq').oninput=draw;
   $('#pl').onclick=e=>{const b=e.target.closest('[data-p]');if(b){closeModal();fn(b.dataset.p)}};
   $('#pNew').onclick=()=>editEx(null,fn);
 }
-function editEx(id,after){
-  const e=id?exAll()[id]:{id:'u'+uid(),name:'',kind:'C',group:'Piernas',inc:2.5,rmin:6,rmax:10};
-  modal(`<h3>${id?'Edit exercise':'New exercise'}</h3>
+function editEx(id,after,pre){
+  const e=id?exAll()[id]:{id:'u'+uid(),name:'',kind:'C',group:'Chest',inc:2.5,rmin:6,rmax:10,...(pre||{})};
+  if(pre&&pre.kind==='A'){e.rmin=8;e.rmax=15}
+  modal(`<h3>${id?'Edit exercise':'New exercise'}</h3>${e.photo?`<img src="${esc(e.photo)}" alt="Machine" style="width:100%;max-height:180px;object-fit:cover;border-radius:12px;margin:6px 0">`:''}
   <label for="eN">Name</label><input id="eN" value="${esc(e.name)}">
   <div class="two"><div><label for="eK">Type</label><select id="eK"><option value="C" ${e.kind==='C'?'selected':''}>Compound</option><option value="A" ${e.kind==='A'?'selected':''}>Isolation</option></select></div>
   <div><label for="eG">Muscle group</label><select id="eG">${GROUPS.map(g=>`<option ${g===e.group?'selected':''}>${g}</option>`).join('')}</select></div></div>
@@ -1121,7 +1130,7 @@ function editEx(id,after){
   $('#eK').onchange=()=>{const k=$('#eK').value;$('#eMin').value=k==='C'?6:8;$('#eMax').value=k==='C'?10:15};
   $('#eC').onclick=closeModal;
   $('#eS').onclick=()=>{const name=$('#eN').value.trim();if(!name){$('#eN').focus();return}
-    const o={id:e.id,name,kind:$('#eK').value,group:$('#eG').value,rmin:Math.max(1,parseInt($('#eMin').value)||1),rmax:Math.max(1,parseInt($('#eMax').value)||10),inc:Math.max(0,num($('#eI').value))};
+    const o={id:e.id,...(e.photo?{photo:e.photo}:{}),name,kind:$('#eK').value,group:$('#eG').value,rmin:Math.max(1,parseInt($('#eMin').value)||1),rmax:Math.max(1,parseInt($('#eMax').value)||10),inc:Math.max(0,num($('#eI').value))};
     put('exercises',o.id,o);closeModal();toast('Saved');if(after)after(o.id);else render()};
   if(id)$('#eA').onclick=()=>{put('exercises',e.id,{...e,archived:true});closeModal();render()};
 }
