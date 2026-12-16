@@ -265,7 +265,7 @@ const anim=id=>IMG.has(id)?`<div class="anim" role="img" aria-label="Movement an
 const ACT=[['tenis','Tennis'],['z2','Long cardio (zone 2)'],['mod','Moderate cardio'],['hiit','Intense cardio'],['mov','Mobility'],['otra','Other']];
 
 /* ---------- estado ---------- */
-const EMPTY=()=>({exercises:{},config:{days:null,restC:180,restA:120,goalStrength:3,goalCardio:3,nutri:null},sessions:{},activities:{},body:{},meals:{},health:{},supps:{},suppDays:{}});
+const EMPTY=()=>({exercises:{},config:{days:null,restC:180,restA:120,goalStrength:3,goalCardio:3,nutri:null},sessions:{},activities:{},body:{},meals:{},health:{},supps:{},suppDays:{},habits:{},habitDays:{}});
 let S=EMPTY();
 let fs=null,auth=null,me=null,meEmail='',profile=null,viewUid=null,people={},unsubs=[],dbMode='cargando';
 let tab='home',curEx=null,warm=false;
@@ -282,7 +282,7 @@ const healthList=()=>Object.values(S.health||{}).filter(h=>h&&h.date).sort((a,b)
 const active=()=>readOnly()?null:sessList().find(s=>!s.end);
 
 /* ---------- guardado en Firebase (caché sin conexión incluida) ---------- */
-const COLS=['exercises','sessions','activities','body','meals','health','supps','suppDays'];
+const COLS=['exercises','sessions','activities','body','meals','health','supps','suppDays','habits','habitDays'];
 const uref=uid=>fs.collection('users').doc(uid);
 function put(col,id,obj){
   if(readOnly()){toast('Viewing another profile: read only');return}
@@ -1040,7 +1040,56 @@ function rHome(){
   h+=`<button class="hc" data-tab="hoy" style="${bg('sentadilla-1.webp')};background-blend-mode:luminosity"><h2>Workout</h2><small>${a?'Session in progress: '+esc(a.dayName||''):nx?'Up next: '+esc(nx.name):'Strength, cardio and tennis'}</small><div class="k">${wk.str} / ${S.config.goalStrength}</div><small>strength sessions this week · ${wk.sets} sets</small><span class="go">Open ›</span></button>`;
   h+=`<button class="hc" data-tab="nutri" style="${bg('nutrition.svg')}"><h2>Nutrition</h2><small>${ms.length} meal${ms.length===1?'':'s'} logged today</small><div class="k">${kg(Math.round(pr))}${T.prot?' / '+T.prot:''} g</div><small>protein today</small><span class="go">Open ›</span></button>`;
   h+=`<button class="hc" data-tab="track" style="${bg('tracking.svg')}"><h2>Tracking</h2><small>${lb?'Last weigh-in: '+esc(fmtD(lb.date)):'Starfit scale'}</small><div class="k">${lb?kg(lb.weight)+' kg':'—'}</div><small>${dw!=null?`${dw>0?'+':''}${kg(Math.round(dw*10)/10)} kg since ${esc(fmtD(ref.date))}`:lb&&lb.fat!=null?'body fat '+kg(lb.fat)+' %':'log your first weight'}</small><span class="go">Open ›</span></button>`;
+  h+=habitSection();
   $('#v-home').innerHTML=h;
+}
+
+/* ---------- Hábitos (Personal Performance: un área nueva por semana, máx. 3 instalándose) ---------- */
+const AREAS=['Sleep','Stress','Exercise','Nutrition','Light','Focus','Growth'];
+const WEEK1=[['Woke up at 7:30 (±30 min)','Sleep'],['Morning light in the first hour (lamp 20–30 min or 5–10 min outside)','Sleep'],['No caffeine after 14:00','Sleep']];
+const habitList=()=>Object.values(S.habits||{}).filter(x=>x&&!x.deleted).sort((a,b)=>(a.start||'').localeCompare(b.start||'')||(a.order||0)-(b.order||0));
+const addDays=(d,n)=>{const x=parseD(d);x.setDate(x.getDate()+n);return ymd(x)};
+function habitWeek(h,ws){ // % de días cumplidos en la semana que empieza el lunes ws (solo días desde su inicio y hasta hoy)
+  let el=0,ok=0;for(let i=0;i<7;i++){const d=addDays(ws,i);if(d>today()||d<(h.start||d))continue;el++;if((((S.habitDays||{})[d]||{}).done||{})[h.id])ok++}
+  return {el,ok,pct:el?Math.round(ok/el*100):null}}
+function habitInstalled(h){const ws=ymd(monday(new Date()));let n=0;for(let w=1;w<=3;w++){const r=habitWeek(h,addDays(ws,-7*w));if(r.el>=5&&r.pct>=80)n++}return n===3}
+function habitSection(){
+  const H=habitList(),d=today(),done=(((S.habitDays||{})[d]||{}).done)||{},ws=ymd(monday(new Date()));
+  let h=`<h2>Habits</h2>`;
+  if(!H.length)return h+`<p class="muted">Track your Personal Performance habits: one new area per week, at most 3 being installed at once.</p>${readOnly()?'':'<button class="big" id="hW1">Start Week 1 · Sleep</button><button class="ghost" id="hMan" style="width:100%;margin-top:6px">Add my own habits</button>'}`;
+  const cur=H.filter(x=>(x.start||d)<=d);
+  let el=0,ok=0;cur.forEach(x=>{const r=habitWeek(x,ws);el+=r.el;ok+=r.ok});const wp=el?Math.round(ok/el*100):0;
+  h+=`<div class="plan"><div class="row"><b>Today</b><span class="sp"></span><span class="muted">${cur.filter(x=>done[x.id]).length}/${cur.length}</span></div>${cur.map(x=>{const inst=habitInstalled(x);return `<div class="row" style="padding:6px 0;border-top:1px solid var(--line)">
+    <button class="ghost" data-hk="${esc(x.id)}" aria-pressed="${!!done[x.id]}" aria-label="Done" style="min-width:44px;font-size:18px">${done[x.id]?'✓':'○'}</button>
+    <span class="sp"><b>${esc(x.name)}</b><br><span class="muted">${esc(x.area||'')}${inst?' · installed ✓':''} · this week ${habitWeek(x,ws).pct??0}%</span></span></div>`}).join('')}</div>`;
+  h+=`<div class="kpis"><div class="kpi"><b>${wp}%</b><span>adherence this week</span><div class="bar" style="grid-template-columns:1fr"><div><i class="${wp>=70?'g':''}" style="width:${wp}%"></i></div></div></div></div>`;
+  h+=`<p class="muted">${wp>=70?'On track: at 70% by Sunday you can add the next area.':'Goal: 70% this week before adding the next area.'} A habit counts as installed after 3 weeks at 80% or more.</p>`;
+  if(!readOnly())h+=`<div class="two"><button class="big alt" id="hRep">Weekly review</button><button class="big alt" id="hMan">Manage habits</button></div>`;
+  return h;
+}
+function habitTick(id){if(readOnly())return;const d=today();const cur=(S.habitDays||{})[d]||{id:d,done:{}};const done={...cur.done};
+  if(done[id])delete done[id];else done[id]=true;put('habitDays',d,{id:d,done});render()}
+function habitAdd(name,area){const id='h'+uid();put('habits',id,{id,name:name.slice(0,100),area,start:today(),order:Date.now()})}
+function habitManage(){
+  const H=habitList();const learning=H.filter(x=>!habitInstalled(x)).length;
+  modal(`<h3>Habits</h3><div class="list">${H.map(x=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="sp">${esc(x.name)}<br><span class="muted">${esc(x.area||'')} · since ${esc(fmtD(x.start))}${habitInstalled(x)?' · installed':''}</span></span><button class="ghost" data-hdel="${esc(x.id)}" aria-label="Remove">✕</button></div>`).join('')||'<p class="muted">No habits yet.</p>'}</div>
+  <p class="muted" style="margin-top:10px">${learning}/3 habits being installed.${learning>=3?' Wait until one is installed (3 weeks at 80%) before adding another.':''}</p>
+  <label for="hN">New habit</label><input id="hN" placeholder="e.g. 5 min breathing at 18:00"><label for="hA">Area</label><select id="hA">${AREAS.map(a=>`<option>${a}</option>`).join('')}</select>
+  <div class="two" style="margin-top:14px"><button class="big alt" id="hC">Close</button><button class="big" id="hS">Add</button></div>`);
+  $('#hC').onclick=closeModal;
+  $('#hS').onclick=()=>{const n=$('#hN').value.trim();if(!n){$('#hN').focus();return}if(learning>=3&&!confirm('You already have 3 habits being installed. Add anyway?'))return;habitAdd(n,$('#hA').value);closeModal();toast('Habit added');render()};
+  $('#modalBody').onclick=e=>{const b=e.target.closest('[data-hdel]');if(!b)return;e.stopPropagation();const x=S.habits[b.dataset.hdel];put('habits',x.id,{...x,deleted:true});habitManage();render()};
+}
+function habitReport(){
+  const H=habitList(),ws=ymd(monday(new Date()));const weeks=[0,-1,-2,-3].map(w=>addDays(ws,7*w));
+  const rows=[['week','habit','area','days done','days counted','adherence %']];
+  weeks.forEach(w=>H.forEach(x=>{const r=habitWeek(x,w);if(r.el)rows.push([w,x.name,x.area||'',r.ok,r.el,r.pct])}));
+  const tbl=weeks.map(w=>{const rs=H.map(x=>[x,habitWeek(x,w)]).filter(([,r])=>r.el);if(!rs.length)return'';const el=rs.reduce((a,[,r])=>a+r.el,0),ok=rs.reduce((a,[,r])=>a+r.ok,0);
+    return `<div class="plan"><b>Week of ${esc(fmtD(w))}</b> <span class="muted">· ${Math.round(ok/el*100)}% overall</span>${rs.map(([x,r])=>`<div class="row" style="padding:4px 0"><span class="sp">${esc(x.name)}</span><b>${r.pct}%</b> <span class="muted">${r.ok}/${r.el}</span></div>`).join('')}</div>`}).join('');
+  const csv=rows.map(r=>r.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
+  modal(`<h3>Weekly review</h3>${tbl||'<p class="muted">No data yet.</p>'}<div class="two" style="margin-top:14px"><button class="big alt" id="rC">Close</button><button class="big" id="rCsv">Download CSV</button></div>`);
+  $('#rC').onclick=closeModal;
+  $('#rCsv').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='habits-'+today()+'.csv';document.body.appendChild(a);a.click();a.remove()};
 }
 
 /* ---------- modales ---------- */
@@ -1123,6 +1172,7 @@ document.addEventListener('click',e=>{
   if(d.ex){openEx(d.ex);return}
   if(d.del!==undefined){const a=active();const sets=[...a.sets];sets.splice(+d.del,1);put('sessions',a.id,{...a,sets});rEx();return}
   if(d.dels){confirmBox('Delete this session?','Delete',()=>{const s=S.sessions[d.dels];put('sessions',s.id,{...s,deleted:true});render()});return}
+  if(d.hk){habitTick(d.hk);return}
   if(d.sall){suppAll(d.sall);return}
   if(d.sk){suppTick(d.sk);return}
   if(d.se){const x=S.supps[d.se];if(x)suppEdit(x);return}
@@ -1170,6 +1220,9 @@ document.addEventListener('click',e=>{
     case 'hCsv':healthCSV();break;
     case 'invCode':{const name=$('#invN').value.trim(),em=$('#invE').value.trim().toLowerCase();if(!name||!em.includes('@')){toast('Enter name and email');break}
       fs.collection('invites').doc(em).set({name,by:me,at:Date.now()},{merge:true}).then(()=>makeCode(em),err=>toast('Could not invite: '+(err.code||err.message)));break}
+    case 'hW1':WEEK1.forEach(([n,a])=>habitAdd(n,a));toast('Week 1 · Sleep started');render();break;
+    case 'hMan':habitManage();break;
+    case 'hRep':habitReport();break;
     case 'sAdd':suppEdit();break;
     case 'sImp':suppImport();break;
     case 'sIcs':suppIcs();break;
