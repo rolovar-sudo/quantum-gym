@@ -238,6 +238,7 @@ const BASE=[
  ['talones','Calf raise','A','Calves',2.5],
  ['banca','Bench press','C','Chest',2.5],
  ['inclmanc','Incline dumbbell press','C','Chest',2],
+ ['pecmaq','Chest press machine (plate-loaded)','C','Chest',5],
  ['remobarra','Barbell row','C','Back',2.5],
  ['jalon','Lat pulldown','C','Back',2.5],
  ['aperturas','Cable fly','A','Chest',2.5],
@@ -570,7 +571,8 @@ function rHoy(){
     h+=`<h2>What are you training today?</h2><div class="grid">`+days().map(d=>{
       const last=sessList().filter(s=>s.dayId===d.id).pop();
       return `<button class="day ${d.id===next?'next':''}" data-start="${esc(d.id)}"><h3>${esc(d.name)}</h3><small>${d.id===next?'Up next · ':''}${last?'Last: '+fmtD(last.date):esc(d.hint||'')}</small></button>`}).join('')
-      +`<button class="day" data-start="_libre"><h3>Mix & match</h3><small>Any muscle groups, your pick</small></button></div>`;
+      +`<button class="day" data-start="_libre"><h3>Mix & match</h3><small>Any muscle groups, your pick</small></button></div>`
+      +(readOnly()?'':`<button class="ghost" data-tab="ajus" style="width:100%;margin-top:8px">Edit routine days (add, remove, replace exercises) ›</button>`);
     h+=`<div class="two"><button class="big alt" id="logAct">Tennis or cardio</button><button class="big alt" id="logBody">Weight & body comp</button></div>`;
     const recent=[...sessList().filter(s=>s.end).map(s=>({d:s.date,t:s.dayName,x:`${(s.sets||[]).filter(x=>!x.warm).length} sets`})),...actList().map(x=>({d:x.date,t:(ACT.find(t=>t[0]===x.type)||[0,'Activity'])[1],x:`${x.min} min`}))].sort((a,b)=>a.d<b.d?1:-1).slice(0,4);
     if(recent.length)h+=`<h2>Recent days</h2>`+recent.map(r=>`<div class="row muted" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${fmtD(r.d)}</span><b style="color:var(--ink)">${esc(r.t)}</b><span class="sp"></span><span>${esc(r.x)}</span></div>`).join('');
@@ -694,7 +696,7 @@ function rAjus(){
   h+=`<h2>Weekly goals</h2><div class="two"><div><label for="gS">Strength sessions</label><input id="gS" type="number" min="1" max="7" value="${c.goalStrength}"></div><div><label for="gC">Cardio & tennis</label><input id="gC" type="number" min="0" max="7" value="${c.goalCardio}"></div></div>`;
   h+=`<p class="muted">The plan calls for 3 strength and 3 cardio sessions; start with 2 strength. Tennis counts as moderate or intense cardio.</p>`;
   h+=`<h2>Rest between sets</h2><div class="two"><div><label for="rC">Compound (seconds)</label><input id="rC" type="number" step="15" value="${c.restC}"></div><div><label for="rA">Isolation (seconds)</label><input id="rA" type="number" step="15" value="${c.restA}"></div></div><p class="muted">Book: 3–5 min for compound, 90 s–3 min for isolation (p. 148).</p>`;
-  h+=`<h2>Routine</h2>`+days().map((d,di)=>`<div class="hist"><div class="row"><b>${esc(d.name)}</b><span class="muted">${esc(d.hint||'')}</span><span class="sp"></span><button class="ghost" data-ren="${di}" aria-label="Rename">✎</button><button class="ghost" data-deld="${di}" aria-label="Delete day">🗑</button><button class="ghost" data-addto="${di}">+ Exercise</button></div><div class="list">${d.ex.map((id,i)=>all[id]?`<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line)"><span class="sp">${esc(all[id].name)}</span><button class="ghost" data-up="${di}:${i}" aria-label="Move up">↑</button><button class="ghost" data-rm="${di}:${i}" aria-label="Remove">✕</button></div>`:'').join('')}</div></div>`).join('');
+  h+=`<h2>Routine</h2>`+days().map((d,di)=>`<div class="hist"><div class="row"><b>${esc(d.name)}</b><span class="muted">${esc(d.hint||'')}</span><span class="sp"></span><button class="ghost" data-ren="${di}" aria-label="Rename">✎</button><button class="ghost" data-deld="${di}" aria-label="Delete day">🗑</button><button class="ghost" data-addto="${di}">+ Exercise</button></div><div class="list">${d.ex.map((id,i)=>all[id]?`<div class="row" style="padding:4px 0;border-bottom:1px solid var(--line)"><span class="sp">${esc(all[id].name)}</span><button class="ghost" data-swap="${di}:${i}" aria-label="Replace">⇄</button><button class="ghost" data-up="${di}:${i}" aria-label="Move up">↑</button><button class="ghost" data-rm="${di}:${i}" aria-label="Remove">✕</button></div>`:'').join('')}</div></div>`).join('');
   h+=`<p class="muted">Each day can mix any muscle groups. Progression is tracked per exercise, so mixing never resets it.</p><button class="big" id="newDay">+ New day</button>`;
   h+=`<button class="big alt" id="resetDays">Restore default routine</button>`;
   h+=`<h2>Exercises</h2><p class="muted">Tap one to adjust its rep range and weight step. Rule: when you hit the top of the range with clean form, the app suggests adding the step.</p><div class="list">`+Object.values(all).filter(e=>!e.archived).sort((a,b)=>a.group.localeCompare(b.group)||a.name.localeCompare(b.name)).map(e=>`<button class="li" data-edit="${esc(e.id)}"><span class="sp">${esc(e.name)}</span><span class="muted">${esc(e.group)} · ${e.rmin}–${e.rmax} · +${kg(e.inc)}</span></button>`).join('')+`</div><button class="big" id="newEx">+ New exercise</button>`;
@@ -1185,6 +1187,7 @@ document.addEventListener('click',e=>{
   if(d.deld!==undefined){confirmBox('Delete this day from the routine? Past sessions stay in history.','Delete',()=>{const ds=JSON.parse(JSON.stringify(days()));ds.splice(+d.deld,1);put('config','config',{...S.config,days:ds});render()});return}
   if(d.addto!==undefined){pickEx('Add to routine',id=>{const ds=JSON.parse(JSON.stringify(days()));ds[+d.addto].ex.push(id);put('config','config',{...S.config,days:ds});render()});return}
   if(d.rm){const [di,i]=d.rm.split(':').map(Number);const ds=JSON.parse(JSON.stringify(days()));ds[di].ex.splice(i,1);put('config','config',{...S.config,days:ds});render();return}
+  if(d.swap){const [di,i]=d.swap.split(':').map(Number);pickEx('Replace with',id=>{const ds=JSON.parse(JSON.stringify(days()));ds[di].ex[i]=id;put('config','config',{...S.config,days:ds});render()});return}
   if(d.up){const [di,i]=d.up.split(':').map(Number);if(!i)return;const ds=JSON.parse(JSON.stringify(days()));const x=ds[di].ex;[x[i-1],x[i]]=[x[i],x[i-1]];put('config','config',{...S.config,days:ds});render();return}
   switch(b.id){
     case 'logAct':logAct();break;
