@@ -83,16 +83,42 @@ if ($modo === 'detectar') {
   $sistema = 'Eres un nutricionista. Estimas el contenido de una comida a partir de una foto. Responde SOLO con JSON válido con las claves "nombre" (in English), "kcal", "proteina_g", "carbohidratos_g", "grasa_g", "confianza" ("alta","media","baja"), "nota" (English). Si no es comida, devuelve {"error":"no es comida"}.';
   $content = [['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $m[1], 'data' => $m[3]]], ['type' => 'text', 'text' => 'Estimate this meal.' . $pista . (!empty($in['respuestas']) ? ' Portion answers: ' . mb_substr($in['respuestas'], 0, 600) : '')]];
 }
-$body = ['model' => MODELO, 'max_tokens' => 700, 'system' => $sistema, 'messages' => [['role' => 'user', 'content' => $content]]];
-$ch = curl_init('https://api.anthropic.com/v1/messages');
-curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 60,
-  CURLOPT_HTTPHEADER => ['content-type: application/json', 'x-api-key: ' . $KEY, 'anthropic-version: 2023-06-01'],
-  CURLOPT_POSTFIELDS => json_encode($body)]);
-$res = curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
-if (!$res || $code !== 200) fallo(502, 'La IA no respondió (' . $code . ')');
-$j = json_decode($res, true);
-$txt = $j['content'][0]['text'] ?? '';
-if (preg_match('/\{.*\}/s', $txt, $mm)) $txt = $mm[0];
-$out = json_decode($txt, true);
-if (!is_array($out)) fallo(502, 'Respuesta de la IA no válida');
+$sistema .= ' All numbers must be plain JSON numbers (e.g. 650 or 42.5): no arithmetic, no ranges, no units, no comments. Output the JSON object only.';
+function llamar($KEY, $sistema, $mensajes) {
+  $body = ['model' => MODELO, 'max_tokens' => 1500, 'system' => $sistema, 'messages' => $mensajes];
+  $ch = curl_init('https://api.anthropic.com/v1/messages');
+  curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 60,
+    CURLOPT_HTTPHEADER => ['content-type: application/json', 'x-api-key: ' . $KEY, 'anthropic-version: 2023-06-01'],
+    CURLOPT_POSTFIELDS => json_encode($body)]);
+  $res = curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+  if (!$res || $code !== 200) fallo(502, 'La IA no respondió (' . $code . ')');
+  $j = json_decode($res, true); $txt = '';
+  foreach (($j['content'] ?? []) as $b) if (($b['type'] ?? '') === 'text') $txt .= $b['text'];
+  return $txt;
+}
+function leer_json($txt) {
+  $t = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($txt));
+  $a = strpos($t, '{'); $b = strrpos($t, '}');
+  if ($a === false || $b === false) return null;
+  $t = substr($t, $a, $b - $a + 1);
+  $out = json_decode($t, true);
+  if (is_array($out)) return $out;
+  // Arreglos comunes: comas finales, sumas simples ("300 + 250"), rangos ("1-2" → 1.5)
+  $t = preg_replace('/,\s*([}\]])/', '$1', $t);
+  $t = preg_replace_callback('/:\s*(-?\d+(?:\.\d+)?(?:\s*[+]\s*\d+(?:\.\d+)?)+)/', function ($m) { return ': ' . array_sum(array_map('floatval', preg_split('/\s*\+\s*/', trim($m[1])))); }, $t);
+  $t = preg_replace_callback('/:\s*(\d+(?:\.\d+)?)\s*[-–]\s*(\d+(?:\.\d+)?)(?=\s*[,}])/', function ($m) { return ': ' . (((float)$m[1] + (float)$m[2]) / 2); }, $t);
+  $out = json_decode($t, true);
+  return is_array($out) ? $out : null;
+}
+$mensajes = [['role' => 'user', 'content' => $content]];
+$txt = llamar($KEY, $sistema, $mensajes);
+$out = leer_json($txt);
+if (!$out) {
+  @file_put_contents(sys_get_temp_dir() . '/qg_ia_mala.txt', date('c') . "\n" . $txt);
+  $mensajes[] = ['role' => 'assistant', 'content' => $txt ?: '{}'];
+  $mensajes[] = ['role' => 'user', 'content' => 'That was not valid JSON. Reply again with ONLY the JSON object, plain numbers, nothing else.'];
+  $out = leer_json(llamar($KEY, $sistema, $mensajes));
+}
+if (!$out) fallo(502, 'Respuesta de la IA no válida');
+foreach (['kcal', 'proteina_g', 'carbohidratos_g', 'grasa_g'] as $k) if (isset($out[$k]) && !is_numeric($out[$k])) $out[$k] = (float)preg_replace('/[^0-9.]/', '', (string)$out[$k]);
 echo json_encode($out, JSON_UNESCAPED_UNICODE);
