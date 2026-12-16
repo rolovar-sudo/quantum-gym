@@ -25,7 +25,7 @@ $in = json_decode(file_get_contents('php://input'), true);
 $token = $in['token'] ?? '';
 $img = $in['imagen'] ?? '';
 $modo = $in['modo'] ?? 'foto';
-if (!$token || ($modo !== 'calcular' && !$img)) fallo(400, 'Faltan datos');
+if (!$token || (!in_array($modo, ['calcular', 'series']) && !$img)) fallo(400, 'Faltan datos');
 if (strlen($img) > 1500000) fallo(413, 'Imagen demasiado grande');
 
 // --- Verificar el token de Firebase (RS256, certificados públicos de Google) ---
@@ -73,6 +73,15 @@ if ($modo === 'detectar') {
     . '"tipo": "C" for compound (multi-joint) or "A" for isolation, "salto_kg": typical weight step (number, 5 for plate-loaded or stack machines, 2.5 for barbells, 2 for dumbbells), "nota": one short sentence in English}. '
     . 'If it is not gym equipment, reply {"error":"not gym equipment"}. Existing exercises:' . "\n" . implode("\n", $lista);
   $content = [['type' => 'image', 'source' => ['type' => 'base64', 'media_type' => $m[1], 'data' => $m[3]]], ['type' => 'text', 'text' => 'What machine is this?']];
+} elseif ($modo === 'series') {
+  $texto = mb_substr(trim((string)($in['texto'] ?? '')), 0, 800);
+  if ($texto === '') fallo(400, 'Faltan datos');
+  $lista = [];
+  foreach (array_slice(is_array($in['ejercicios'] ?? null) ? $in['ejercicios'] : [], 0, 150) as $e) $lista[] = preg_replace('/[^A-Za-z0-9_]/', '', (string)($e['id'] ?? '')) . ': ' . mb_substr((string)($e['name'] ?? ''), 0, 60);
+  $sistema = 'You turn a dictated gym log (Spanish or English, possibly with speech-to-text errors) into sets. Reply ONLY with valid JSON: '
+    . '{"bloques": [{"ex_id": id from the list below that best matches the exercise said, or null if none, "nombre": exercise as said, "sets": [{"w": weight in kg (number, 0 for bodyweight; convert lb to kg), "r": reps (integer, or null if not said)}]}]}. Phrases like "this exercise" / "este ejercicio" mean the current exercise. '
+    . 'If the person says "3 sets of 10 with 40 kg", output 3 identical sets. If no exercise is named, use ex_id "' . preg_replace('/[^A-Za-z0-9_]/', '', (string)($in['actual'] ?? '')) . '". Exercises:' . "\n" . implode("\n", $lista);
+  $content = [['type' => 'text', 'text' => $texto]];
 } elseif ($modo === 'suplemento') {
   if (!preg_match('#^data:(image/(jpeg|png|webp));base64,(.+)$#', $img, $m)) fallo(400, 'Formato de imagen no válido');
   $sistema = 'You read supplement labels. Reply ONLY with valid JSON: {"nombre": product name in English (max 60 chars), "marca": brand or "", '

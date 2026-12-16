@@ -581,7 +581,7 @@ function rHoy(){
     const ids=[...new Set([...(a.exIds||[]),...(a.sets||[]).map(x=>x.ex)])];
     h+=ids.map(id=>{const e=all[id];if(!e)return'';const done=(a.sets||[]).filter(x=>x.ex===id&&!x.warm);const sg=suggest(id);
       return `<button class="ex" data-ex="${esc(id)}">${IMG.has(id)?`<img class="thumb" src="img/${id}-0.webp" alt="">`:(e.photo?`<img class="thumb" src="${esc(e.photo)}" alt="">`:'')}<div class="sp"><div class="n">${esc(e.name)}</div><div class="s">${done.length?done.map(x=>kg(x.w)+'×'+x.r).join(' · '):(sg.first?'First time':'Target: '+esc(sg.txt))}</div><div class="dots">${[0,1,2].map(i=>`<i class="${i<done.length?'on':''}"></i>`).join('')}</div></div>${sg.up&&!done.length?'<span class="tag up">Go up</span>':''}${e.kind==='C'?'<span class="tag c">C</span>':'<span class="tag">A</span>'}</button>`}).join('');
-    h+=`<button class="big alt" id="addEx">+ Add exercise (any muscle group)</button><button class="big" id="finish">Finish session</button><button class="ghost" id="cancelS" style="width:100%">Discard session</button>`;
+    h+=`<button class="big alt" id="addEx">+ Add exercise (any muscle group)</button><button class="big alt" id="dict">🎙 Dictate sets</button><button class="big" id="finish">Finish session</button><button class="ghost" id="cancelS" style="width:100%">Discard session</button>`;
   }
   $('#v-hoy').innerHTML=h;
 }
@@ -600,7 +600,34 @@ function rEx(){
     mine.map(x=>`<li><span class="k">${x.warm?'C':++n}</span><b data-eds="${x.i}" style="cursor:pointer">${kg(x.w)} kg × ${x.r}</b>${x.pr?'<span class="tag pr">PR</span>':''}${x.warm?'<span class="muted">warm-up</span>':''}<span class="sp"></span><button class="ghost" data-eds="${x.i}" aria-label="Edit set">✎</button><button class="ghost" data-del="${x.i}" aria-label="Delete set">✕</button></li>`).join('')+
     Array.from({length:Math.max(0,goal-work)},(_,k)=>`<li class="muted"><span class="k">${work+k+1}</span>pending</li>`).join('')+
     (a&&goal-work>1?`<li><button class="ghost" data-fill="1" style="width:100%">Log ${goal-work} sets with the weight and reps above</button></li>`:'')+
+    (a?`<li><button class="ghost" id="dict" style="width:100%">🎙 Dictate sets for this exercise</button></li>`:'')+
     `<li class="muted" style="font-size:13px">Different weight per set? Log each set with its own weight, or tap ✎ to fix one.</li>`;
+}
+function dictate(){
+  const a=active();if(!a)return;const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  modal(`<h3>Dictate sets</h3><p class="muted">Say or type it naturally, e.g. "chest press, 40 kg 10, 45 kg 8, 45 kg 7" or "lat pulldown 3 sets of 10 with 50".</p>
+  <textarea id="dT" rows="4" style="width:100%"></textarea>${SR?'<button class="big alt" id="dMic" type="button">🎙 Tap to speak</button>':'<p class="muted">Tip: use the microphone on your keyboard.</p>'}
+  <div id="dP"></div><div class="two" style="margin-top:14px"><button class="big alt" id="dC">Cancel</button><button class="big" id="dG">Read it</button></div>`);
+  $('#dC').onclick=closeModal;
+  if(SR){let rec=null;$('#dMic').onclick=()=>{if(rec){rec.stop();return}rec=new SR();rec.lang=navigator.language&&navigator.language.startsWith('en')?'en-US':'es-ES';rec.interimResults=true;rec.continuous=true;
+    const base=$('#dT').value;rec.onresult=e=>{let t='';for(const r of e.results)t+=r[0].transcript;$('#dT').value=(base?base+' ':'')+t};
+    rec.onend=()=>{rec=null;if($('#dMic'))$('#dMic').textContent='🎙 Tap to speak'};rec.onerror=()=>{};rec.start();$('#dMic').textContent='■ Stop'}}
+  let parsed=null;
+  const repsOf=(x,id)=>{const r=parseInt(x.r);if(r>0)return r;if(id===curEx){const v=parseInt($('#rIn').value);if(v>0)return v}const sg=suggest(id);return (sg&&sg.r)||(exAll()[id]||{}).rmin||8};
+  $('#dG').onclick=async()=>{const t=$('#dT').value.trim();if(!t){$('#dT').focus();return}
+    if(parsed){const b=active();const all=exAll();let sets=[...(b.sets||[])],ids=[...(b.exIds||[])],n=0;
+      parsed.forEach(k=>{if(!all[k.ex_id])return;if(!ids.includes(k.ex_id))ids.push(k.ex_id);(k.sets||[]).forEach(x=>{sets.push({ex:k.ex_id,w:Math.max(0,+x.w||0),r:repsOf(x,k.ex_id),t:Date.now()});n++})});
+      put('sessions',b.id,{...b,exIds:ids,sets});closeModal();toast(n+' sets logged');if(curEx)rEx();render();return}
+    $('#dG').disabled=true;$('#dG').textContent='Reading…';
+    try{const all=exAll();const j=await aiCall({modo:'series',texto:t,actual:curEx||'',ejercicios:Object.values(all).filter(e=>!e.archived).map(e=>({id:e.id,name:e.name}))});
+      parsed=(j.bloques||[]).filter(k=>Array.isArray(k.sets)&&k.sets.length);
+      const ok=parsed.filter(k=>all[k.ex_id]),bad=parsed.filter(k=>!all[k.ex_id]);
+      $('#dP').innerHTML=(ok.length?ok.map(k=>`<div class="plan"><b>${esc(all[k.ex_id].name)}</b><br>${k.sets.map(x=>kg(+x.w||0)+' kg × '+repsOf(x,k.ex_id)+(parseInt(x.r)>0?'':'*')).join(' · ')}</div>`).join('')+(ok.some(k=>k.sets.some(x=>!(parseInt(x.r)>0)))?'<p class="muted">* Reps not said: I used your target reps. Fix any set later with ✎.</p>':''):'<p class="muted">I could not match any exercise.</p>')+
+        (bad.length?`<p class="muted">Not in your library: ${bad.map(k=>esc(k.nombre||'?')).join(', ')}. Add it first, then dictate again.</p>`:'');
+      $('#dG').textContent=ok.length?'Log these sets':'Read it';if(!ok.length)parsed=null;
+    }catch(e){$('#dP').innerHTML=`<p class="muted">Could not read it: ${esc(e.message)}</p>`;$('#dG').textContent='Read it';parsed=null}
+    $('#dG').disabled=false};
+  $('#dT').oninput=()=>{if(parsed){parsed=null;$('#dG').textContent='Read it'}};
 }
 function openEx(id){
   curEx=id;warm=false;$('#warmT').setAttribute('aria-pressed','false');
@@ -1248,6 +1275,7 @@ document.addEventListener('click',e=>{
     case 'hW1':WEEK1.forEach(([n,a])=>habitAdd(n,a));toast('Week 1 · Sleep started');render();break;
     case 'hMan':habitManage();break;
     case 'hRep':habitReport();break;
+    case 'dict':dictate();break;
     case 'sAdd':suppEdit();break;
     case 'sImp':suppImport();break;
     case 'sIcs':suppIcs();break;
