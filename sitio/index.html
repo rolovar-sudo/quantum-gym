@@ -263,7 +263,7 @@ const BASE_DAYS=[
  {id:'completo',name:'Full body',hint:'Travel week',ex:['goblet','flexiones','remomanc','hombromanc']}
 ];
 const IMG=new Set(BASE.map(e=>e.id));
-const anim=id=>IMG.has(id)?`<div class="anim" role="img" aria-label="Movement animation"><img src="img/${id}-0.webp" alt=""><img class="b" src="img/${id}-1.webp" alt=""></div>`:((exAll()[id]||{}).photo?`<div class="anim"><img src="${esc(exAll()[id].photo)}" alt="Machine photo"></div>`:'');
+const anim=id=>IMG.has(id)?`<div class="anim" role="img" aria-label="Movement animation"><img src="img/${id}-0.webp" alt=""><img class="b" src="img/${id}-1.webp" alt=""></div>`:((exAll()[id]||{}).img?`<div class="anim" role="img" aria-label="Movement animation"><img src="${EXDB}${esc(exAll()[id].img)}/0.jpg" alt=""><img class="b" src="${EXDB}${esc(exAll()[id].img)}/1.jpg" alt=""></div>`:(exAll()[id]||{}).photo?`<div class="anim"><img src="${esc(exAll()[id].photo)}" alt="Machine photo"></div>`:'');
 const ACT=[['tenis','Tennis'],['z2','Long cardio (zone 2)'],['mod','Moderate cardio'],['hiit','Intense cardio'],['mov','Mobility'],['otra','Other']];
 
 /* ---------- estado ---------- */
@@ -580,7 +580,7 @@ function rHoy(){
   }else{
     const ids=[...new Set([...(a.exIds||[]),...(a.sets||[]).map(x=>x.ex)])];
     h+=ids.map(id=>{const e=all[id];if(!e)return'';const done=(a.sets||[]).filter(x=>x.ex===id&&!x.warm);const sg=suggest(id);
-      return `<div style="position:relative"><button class="ex" data-ex="${esc(id)}" style="padding-right:44px">${IMG.has(id)?`<img class="thumb" src="img/${id}-0.webp" alt="">`:(e.photo?`<img class="thumb" src="${esc(e.photo)}" alt="">`:'')}<div class="sp"><div class="n">${esc(e.name)}</div><div class="s">${done.length?done.map(x=>kg(x.w)+'×'+x.r).join(' · '):(sg.first?'First time':'Target: '+esc(sg.txt))}</div><div class="dots">${Array.from({length:e.sets||3},(_,i)=>i).map(i=>`<i class="${i<done.length?'on':''}"></i>`).join('')}</div></div>${sg.up&&!done.length?'<span class="tag up">Go up</span>':''}${e.kind==='C'?'<span class="tag c">C</span>':'<span class="tag">A</span>'}</button><button class="ghost" data-rmex="${esc(id)}" aria-label="Remove from today" style="position:absolute;top:6px;right:4px;min-width:36px;padding:4px 8px">✕</button></div>`}).join('');
+      return `<div style="position:relative"><button class="ex" data-ex="${esc(id)}" style="padding-right:44px">${IMG.has(id)?`<img class="thumb" src="img/${id}-0.webp" alt="">`:(e.img?`<img class="thumb" src="${EXDB}${esc(e.img)}/0.jpg" alt="">`:e.photo?`<img class="thumb" src="${esc(e.photo)}" alt="">`:'')}<div class="sp"><div class="n">${esc(e.name)}</div><div class="s">${done.length?done.map(x=>kg(x.w)+'×'+x.r).join(' · '):(sg.first?'First time':'Target: '+esc(sg.txt))}</div><div class="dots">${Array.from({length:e.sets||3},(_,i)=>i).map(i=>`<i class="${i<done.length?'on':''}"></i>`).join('')}</div></div>${sg.up&&!done.length?'<span class="tag up">Go up</span>':''}${e.kind==='C'?'<span class="tag c">C</span>':'<span class="tag">A</span>'}</button><button class="ghost" data-rmex="${esc(id)}" aria-label="Remove from today" style="position:absolute;top:6px;right:4px;min-width:36px;padding:4px 8px">✕</button></div>`}).join('');
     h+=`<button class="big alt" id="addEx">+ Add exercise (any muscle group)</button><button class="big alt" id="dict">🎙 Dictate sets</button><button class="big" id="finish">Finish session</button><button class="ghost" id="cancelS" style="width:100%">Discard session</button>`;
   }
   $('#v-hoy').innerHTML=h;
@@ -1133,9 +1133,12 @@ function modal(html){$('#modalBody').innerHTML=html;$('#modal').classList.add('o
 function closeModal(){$('#modal').classList.remove('open')}
 $('#modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 function confirmBox(msg,yes,fn){modal(`<h3>${esc(msg)}</h3><div class="two" style="margin-top:14px"><button class="big alt" id="mNo">Cancel</button><button class="big red" id="mYes">${esc(yes)}</button></div>`);$('#mNo').onclick=closeModal;$('#mYes').onclick=()=>{closeModal();fn()}}
+// Catálogo ampliado: Free Exercise DB (yuhonas, licencia Unlicense), ~680 ejercicios de fuerza
+let CATALOG=null;const EXDB='https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
+function loadCatalog(){return CATALOG?Promise.resolve(CATALOG):fetch('catalogo.json').then(r=>r.json()).then(j=>CATALOG=j).catch(()=>CATALOG=[])}
 function pickEx(title,fn){
   const all=exAll();
-  modal(`<h3>${esc(title)}</h3><input id="pq" placeholder="Search" style="margin:10px 0"><div class="list" id="pl" style="max-height:50vh;overflow:auto"></div><label class="big alt" for="pCam" style="display:flex;align-items:center;justify-content:center;cursor:pointer;margin-top:8px">📷 Identify a machine by photo</label><input id="pCam" type="file" accept="image/*" capture="environment" hidden><div id="pAI" class="muted"></div><button class="big alt" id="pNew">+ Create new exercise</button>`);
+  modal(`<h3>${esc(title)}</h3><input id="pq" placeholder="Search 700+ exercises (e.g. preacher, calf)" style="margin:10px 0"><div class="chips" id="pg">${['All',...GROUPS].map(g=>`<button type="button" data-pg="${g}" aria-pressed="${g==='All'}">${g}</button>`).join('')}</div><div class="list" id="pl" style="max-height:50vh;overflow:auto"></div><label class="big alt" for="pCam" style="display:flex;align-items:center;justify-content:center;cursor:pointer;margin-top:8px">📷 Identify a machine by photo</label><input id="pCam" type="file" accept="image/*" capture="environment" hidden><div id="pAI" class="muted"></div><button class="big alt" id="pNew">+ Create new exercise</button>`);
   $('#pCam').onchange=async ev=>{const f=ev.target.files[0];if(!f)return;const st=$('#pAI');st.textContent='Looking at the machine…';
     try{const photo=await shrink(f);const j=await aiCall({modo:'equipo',imagen:photo,ejercicios:Object.values(all).filter(e=>!e.archived).map(e=>({id:e.id,name:e.name}))});
       if(!$('#pAI'))return;
@@ -1144,9 +1147,19 @@ function pickEx(title,fn){
       else{const g=GROUPS.includes(j.grupo)?j.grupo:'Chest',k=j.tipo==='A'?'A':'C';
         editEx(null,fn,{name:String(j.nombre||j.equipo||'').slice(0,60),group:g,kind:k,inc:+j.salto_kg||5,photo:await shrinkTo(f,320,0.6)});toast('New machine: check the details and save')}
     }catch(e){if($('#pAI'))st.textContent='Could not identify it: '+e.message}};
-  const draw=()=>{const q=$('#pq').value.toLowerCase();$('#pl').innerHTML=Object.values(all).filter(e=>!e.archived&&(e.name+' '+e.group).toLowerCase().includes(q)).sort((a,b)=>a.name.localeCompare(b.name)).map(e=>`<button class="li" data-p="${esc(e.id)}"><span class="sp">${esc(e.name)}</span><span class="muted">${esc(e.group)}</span></button>`).join('')};
-  draw();$('#pq').oninput=draw;
-  $('#pl').onclick=e=>{const b=e.target.closest('[data-p]');if(b){closeModal();fn(b.dataset.p)}};
+  let grp='All';
+  const draw=()=>{const q=$('#pq').value.toLowerCase().trim();const ok=(n,g)=>(grp==='All'||g===grp)&&(!q||q.split(/\s+/).every(w=>(n+' '+g).toLowerCase().includes(w)));
+    const mine=Object.values(all).filter(e=>!e.archived&&ok(e.name,e.group)).sort((a,b)=>a.name.localeCompare(b.name));
+    const have=new Set(Object.values(all).map(e=>e.name.toLowerCase()));
+    const cat=(CATALOG||[]).filter(c=>!all['db_'+c[0]]&&!have.has(c[1].toLowerCase())&&ok(c[1]+' '+c[4],c[2]));
+    $('#pl').innerHTML=mine.map(e=>`<button class="li" data-p="${esc(e.id)}"><span class="sp">${esc(e.name)}</span><span class="muted">${esc(e.group)}</span></button>`).join('')+
+      (cat.length?`<p class="muted" style="margin:10px 4px 4px">Exercise database · ${cat.length}${cat.length>80?' (showing 80, search to narrow)':''}</p>`+cat.slice(0,80).map(c=>`<button class="li" data-pc="${esc(c[0])}"><img src="${EXDB}${esc(c[6])}/0.jpg" alt="" loading="lazy" style="width:44px;height:32px;object-fit:cover;border-radius:6px;margin-right:8px"><span class="sp">${esc(c[1])}</span><span class="muted">${esc(c[2])} · ${esc(c[4])}</span></button>`).join(''):(CATALOG?'':'<p class="muted">Loading exercise database…</p>'))};
+  draw();$('#pq').oninput=draw;loadCatalog().then(()=>{if($('#pl'))draw()});
+  $('#pg').onclick=e=>{const b=e.target.closest('[data-pg]');if(!b)return;grp=b.dataset.pg;$('#pg').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));draw()};
+  $('#pl').onclick=e=>{const b=e.target.closest('[data-p],[data-pc]');if(!b)return;
+    if(b.dataset.pc){const c=CATALOG.find(x=>x[0]===b.dataset.pc);if(!c)return;const id='db_'+c[0];
+      put('exercises',id,{id,name:c[1],group:c[2],kind:c[3],inc:c[5],rmin:c[3]==='C'?6:8,rmax:c[3]==='C'?10:15,img:c[6]});closeModal();fn(id);return}
+    closeModal();fn(b.dataset.p)};
   $('#pNew').onclick=()=>editEx(null,fn);
 }
 function editEx(id,after,pre){
@@ -1163,7 +1176,7 @@ function editEx(id,after,pre){
   $('#eK').onchange=()=>{const k=$('#eK').value;$('#eMin').value=k==='C'?6:8;$('#eMax').value=k==='C'?10:15};
   $('#eC').onclick=closeModal;
   $('#eS').onclick=()=>{const name=$('#eN').value.trim();if(!name){$('#eN').focus();return}
-    const o={id:e.id,...(e.photo?{photo:e.photo}:{}),name,kind:$('#eK').value,group:$('#eG').value,rmin:Math.max(1,parseInt($('#eMin').value)||1),rmax:Math.max(1,parseInt($('#eMax').value)||10),inc:Math.max(0,num($('#eI').value))};
+    const o={id:e.id,...(e.photo?{photo:e.photo}:{}),...(e.img?{img:e.img}:{}),...(e.sets?{sets:e.sets}:{}),name,kind:$('#eK').value,group:$('#eG').value,rmin:Math.max(1,parseInt($('#eMin').value)||1),rmax:Math.max(1,parseInt($('#eMax').value)||10),inc:Math.max(0,num($('#eI').value))};
     put('exercises',o.id,o);closeModal();toast('Saved');if(after)after(o.id);else render()};
   if(id)$('#eA').onclick=()=>{put('exercises',e.id,{...e,archived:true});closeModal();render()};
 }
