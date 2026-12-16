@@ -580,7 +580,7 @@ function rHoy(){
   }else{
     const ids=[...new Set([...(a.exIds||[]),...(a.sets||[]).map(x=>x.ex)])];
     h+=ids.map(id=>{const e=all[id];if(!e)return'';const done=(a.sets||[]).filter(x=>x.ex===id&&!x.warm);const sg=suggest(id);
-      return `<button class="ex" data-ex="${esc(id)}">${IMG.has(id)?`<img class="thumb" src="img/${id}-0.webp" alt="">`:(e.photo?`<img class="thumb" src="${esc(e.photo)}" alt="">`:'')}<div class="sp"><div class="n">${esc(e.name)}</div><div class="s">${done.length?done.map(x=>kg(x.w)+'×'+x.r).join(' · '):(sg.first?'First time':'Target: '+esc(sg.txt))}</div><div class="dots">${[0,1,2].map(i=>`<i class="${i<done.length?'on':''}"></i>`).join('')}</div></div>${sg.up&&!done.length?'<span class="tag up">Go up</span>':''}${e.kind==='C'?'<span class="tag c">C</span>':'<span class="tag">A</span>'}</button>`}).join('');
+      return `<div style="position:relative"><button class="ex" data-ex="${esc(id)}" style="padding-right:44px">${IMG.has(id)?`<img class="thumb" src="img/${id}-0.webp" alt="">`:(e.photo?`<img class="thumb" src="${esc(e.photo)}" alt="">`:'')}<div class="sp"><div class="n">${esc(e.name)}</div><div class="s">${done.length?done.map(x=>kg(x.w)+'×'+x.r).join(' · '):(sg.first?'First time':'Target: '+esc(sg.txt))}</div><div class="dots">${Array.from({length:e.sets||3},(_,i)=>i).map(i=>`<i class="${i<done.length?'on':''}"></i>`).join('')}</div></div>${sg.up&&!done.length?'<span class="tag up">Go up</span>':''}${e.kind==='C'?'<span class="tag c">C</span>':'<span class="tag">A</span>'}</button><button class="ghost" data-rmex="${esc(id)}" aria-label="Remove from today" style="position:absolute;top:6px;right:4px;min-width:36px;padding:4px 8px">✕</button></div>`}).join('');
     h+=`<button class="big alt" id="addEx">+ Add exercise (any muscle group)</button><button class="big alt" id="dict">🎙 Dictate sets</button><button class="big" id="finish">Finish session</button><button class="ghost" id="cancelS" style="width:100%">Discard session</button>`;
   }
   $('#v-hoy').innerHTML=h;
@@ -1213,6 +1213,9 @@ document.addEventListener('click',e=>{
   if(d.recode){const em=d.recode;fs.collection('invites').doc(em).set({name:d.nm||em,by:me,at:Date.now()},{merge:true}).then(()=>makeCode(em),err=>toast('Could not do it: '+(err.code||err.message)));return}
   if(d.resend){auth.sendSignInLinkToEmail(d.resend,linkSettings()).then(()=>toast('Link resent'),err=>toast('Could not do it: '+(err.code||'')));return}
   if(d.start){const a=active();if(a)return;startSession(d.start);return}
+  if(d.rmex){const a=active();if(!a)return;const id=d.rmex;const n=(a.sets||[]).filter(x=>x.ex===id).length;
+    const go=()=>{const b=active();put('sessions',b.id,{...b,exIds:(b.exIds||[]).filter(x=>x!==id),sets:(b.sets||[]).filter(x=>x.ex!==id)});render()};
+    if(n)confirmBox(`Remove it from today? Its ${n} logged set${n===1?'':'s'} will be deleted.`,'Remove',go);else go();return}
   if(d.ex){openEx(d.ex);return}
   if(d.sets){const e=exAll()[curEx];if(!e)return;put('exercises',e.id,{...e,sets:Math.min(10,Math.max(1,(e.sets||3)+(+d.sets)))});rEx();return}
   if(d.fill){const a=active();const e=exAll()[curEx];if(!a||!e)return;const w=Math.max(0,num($('#wIn').value)),r=parseInt($('#rIn').value)||0;if(!r){$('#rIn').focus();return}
