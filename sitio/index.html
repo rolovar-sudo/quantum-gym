@@ -595,7 +595,12 @@ function rEx(){
   $('#exLast').textContent=sg.last?`Last time (${fmtD(sg.last.s.date)}): `+sg.last.sets.map(x=>kg(x.w)+'×'+x.r).join(' · '):'';
   const mine=a?(a.sets||[]).map((x,i)=>({...x,i})).filter(x=>x.ex===curEx):[];
   let n=0;
-  $('#exSets').innerHTML=mine.length?mine.map(x=>`<li><span class="k">${x.warm?'C':++n}</span><b>${kg(x.w)} kg × ${x.r}</b>${x.pr?'<span class="tag pr">PR</span>':''}${x.warm?'<span class="muted">warm-up</span>':''}<span class="sp"></span><button class="ghost" data-del="${x.i}" aria-label="Delete set">✕</button></li>`).join(''):'<li class="muted">None yet. The first one can be a warm-up.</li>';
+  const goal=e.sets||3,work=mine.filter(x=>!x.warm).length;
+  $('#exSets').innerHTML=`<li class="row" style="gap:8px"><span class="sp"><b>Sets planned</b> <span class="muted">${work}/${goal} done</span></span><button class="ghost" data-sets="-1" aria-label="Fewer sets">−</button><b>${goal}</b><button class="ghost" data-sets="1" aria-label="More sets">+</button></li>`+
+    mine.map(x=>`<li><span class="k">${x.warm?'C':++n}</span><b data-eds="${x.i}" style="cursor:pointer">${kg(x.w)} kg × ${x.r}</b>${x.pr?'<span class="tag pr">PR</span>':''}${x.warm?'<span class="muted">warm-up</span>':''}<span class="sp"></span><button class="ghost" data-eds="${x.i}" aria-label="Edit set">✎</button><button class="ghost" data-del="${x.i}" aria-label="Delete set">✕</button></li>`).join('')+
+    Array.from({length:Math.max(0,goal-work)},(_,k)=>`<li class="muted"><span class="k">${work+k+1}</span>pending</li>`).join('')+
+    (a&&goal-work>1?`<li><button class="ghost" data-fill="1" style="width:100%">Log ${goal-work} sets with the weight and reps above</button></li>`:'')+
+    `<li class="muted" style="font-size:13px">Different weight per set? Log each set with its own weight, or tap ✎ to fix one.</li>`;
 }
 function openEx(id){
   curEx=id;warm=false;$('#warmT').setAttribute('aria-pressed','false');
@@ -1173,7 +1178,7 @@ function saveSet(){
 }
 
 document.addEventListener('click',e=>{
-  const b=e.target.closest('button,[data-editm],[data-se]');if(!b)return;
+  const b=e.target.closest('button,[data-editm],[data-se],[data-eds]');if(!b)return;
   const d=b.dataset;
   if(d.tab){tab=d.tab;window.scrollTo(0,0);render();return}
   if(d.view){watch(d.view);drawWho();tab='prog';render();window.scrollTo(0,0);return}
@@ -1182,6 +1187,13 @@ document.addEventListener('click',e=>{
   if(d.resend){auth.sendSignInLinkToEmail(d.resend,linkSettings()).then(()=>toast('Link resent'),err=>toast('Could not do it: '+(err.code||'')));return}
   if(d.start){const a=active();if(a)return;startSession(d.start);return}
   if(d.ex){openEx(d.ex);return}
+  if(d.sets){const e=exAll()[curEx];if(!e)return;put('exercises',e.id,{...e,sets:Math.min(10,Math.max(1,(e.sets||3)+(+d.sets)))});rEx();return}
+  if(d.fill){const a=active();const e=exAll()[curEx];if(!a||!e)return;const w=Math.max(0,num($('#wIn').value)),r=parseInt($('#rIn').value)||0;if(!r){$('#rIn').focus();return}
+    const work=(a.sets||[]).filter(x=>x.ex===curEx&&!x.warm).length;const add=Array.from({length:Math.max(0,(e.sets||3)-work)},()=>({ex:curEx,w,r,t:Date.now()}));
+    put('sessions',a.id,{...a,sets:[...(a.sets||[]),...add]});toast(add.length+' sets logged');rEx();return}
+  if(d.eds!==undefined){const a=active();const x=a&&a.sets[+d.eds];if(!x)return;
+    modal(`<h3>Edit set</h3><div class="two"><div><label for="xW">Weight (kg)</label><input id="xW" inputmode="decimal" value="${kg(x.w)}"></div><div><label for="xR">Reps</label><input id="xR" inputmode="numeric" value="${x.r}"></div></div><div class="two" style="margin-top:14px"><button class="big alt" id="xC">Cancel</button><button class="big" id="xS">Save</button></div>`);
+    $('#xC').onclick=closeModal;$('#xS').onclick=()=>{const b=active();const sets=[...b.sets];sets[+d.eds]={...sets[+d.eds],w:Math.max(0,num($('#xW').value)),r:parseInt($('#xR').value)||0};put('sessions',b.id,{...b,sets});closeModal();rEx()};return}
   if(d.del!==undefined){const a=active();const sets=[...a.sets];sets.splice(+d.del,1);put('sessions',a.id,{...a,sets});rEx();return}
   if(d.dels){confirmBox('Delete this session?','Delete',()=>{const s=S.sessions[d.dels];put('sessions',s.id,{...s,deleted:true});render()});return}
   if(d.hk){habitTick(d.hk);return}
