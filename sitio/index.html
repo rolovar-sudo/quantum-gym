@@ -1215,16 +1215,27 @@ const HELP=[
  ['Streaks and freezes','Each habit can be frozen once per week. If you miss a daily habit with a streak of 2+ days, yesterday is frozen automatically so the streak survives. In the monthly grid, tap a day: done → frozen → missed.'],
  ['Signing in','Use email + password, Face ID (passkey) or an invitation code. If a sign-in email does not arrive, ask the admin for a code.'],
  ['Privacy','Each person only sees their own data. The admin can view progress in read-only mode. Photos are compressed and stored in your account.']];
+let hpLog=[],fbPre='';
+const hpMsg=(x,i)=>`<div style="margin:8px 0"><p style="margin:0;text-align:right"><span style="background:var(--blue);color:#fff;border-radius:12px;padding:6px 10px;display:inline-block">${esc(x.q)}</span></p><div class="banner" style="margin-top:6px;white-space:pre-wrap">${esc(x.a)}</div>${x.fb?`<button class="ghost" data-hpfb="${i}" style="width:100%">Send this as a feature request</button>`:''}</div>`;
 function helpOpen(start){
   modal(`<h3>Help & feedback</h3><div class="chips" id="hpT"><button type="button" data-hp="help" aria-pressed="${start!=='fb'}">Help</button><button type="button" data-hp="fb" aria-pressed="${start==='fb'}">Send feedback</button></div><div id="hpB"></div>`);
   const draw=w=>{document.querySelectorAll('#hpT [data-hp]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.hp===w));
-    if(w==='help'){$('#hpB').innerHTML=HELP.map(([t,x])=>`<details style="border-top:1px solid var(--line);padding:8px 0"><summary style="cursor:pointer;font-weight:700">${esc(t)}</summary><p class="muted" style="margin:6px 0 0">${esc(x)}</p></details>`).join('')+`<button class="big alt" id="hpGo" style="margin-top:12px">Something missing? Send feedback</button><button class="big alt" id="hpX">Close</button>`;
-      $('#hpGo').onclick=()=>draw('fb');$('#hpX').onclick=closeModal;return}
+    if(w==='help'){$('#hpB').innerHTML=`<label for="hpQ">Ask how to do something</label><div id="hpLog">${hpLog.map(hpMsg).join('')}</div><textarea id="hpQ" rows="2" style="width:100%" placeholder="e.g. How do I change the exercises of a routine day?"></textarea><button class="big" id="hpAsk">Ask the assistant</button><h3 style="margin:14px 0 4px">Guide</h3>`+HELP.map(([t,x])=>`<details style="border-top:1px solid var(--line);padding:8px 0"><summary style="cursor:pointer;font-weight:700">${esc(t)}</summary><p class="muted" style="margin:6px 0 0">${esc(x)}</p></details>`).join('')+`<button class="big alt" id="hpGo" style="margin-top:12px">Something missing? Send feedback</button><button class="big alt" id="hpX">Close</button>`;
+      $('#hpGo').onclick=()=>draw('fb');$('#hpX').onclick=closeModal;
+      $('#hpLog').onclick=e=>{const b=e.target.closest('[data-hpfb]');if(!b)return;fbPre=hpLog[+b.dataset.hpfb].q;draw('fb')};
+      $('#hpAsk').onclick=async()=>{const q=$('#hpQ').value.trim();if(q.length<3){$('#hpQ').focus();return}const b=$('#hpAsk');b.disabled=true;b.textContent='Thinking…';
+        try{const j=await aiCall({modo:'ayuda',pregunta:q,guia:HELP.map(([t,x])=>t+': '+x).join('\n'),historial:hpLog.slice(-3).map(x=>'Q: '+x.q+'\nA: '+x.a).join('\n')});
+          hpLog.push({q,a:String(j.respuesta||''),fb:!!j.sugerir_feedback});
+          if(fs&&me){const id='f'+Date.now().toString(36)+uid();uref(me).collection('feedback').doc(id).set({id,kind:'help',message:q.slice(0,1000),answer:String(j.respuesta||'').slice(0,1500),tab,at:new Date().toISOString(),screen:innerWidth+'×'+innerHeight}).catch(()=>{})}
+          draw('help')}
+        catch(e){b.disabled=false;b.textContent='Ask the assistant';toast('Assistant not available: '+e.message)}};
+      return}
     $('#hpB').innerHTML=`<label>Type</label><div class="chips" id="fbK">${[['bug','🐞 Problem'],['idea','💡 Idea'],['question','❓ Question']].map(([k,n],i)=>`<button type="button" data-fk="${k}" aria-pressed="${i===0}">${n}</button>`).join('')}</div>
-      <label for="fbM">Message</label><textarea id="fbM" rows="5" style="width:100%" placeholder="What happened, or what would you like? The more concrete, the better."></textarea>
+      <label for="fbM">Message</label><textarea id="fbM" rows="5" style="width:100%" placeholder="What happened, or what would you like? The more concrete, the better.">${esc(fbPre)}</textarea>
       <p class="muted" style="font-size:13px">We attach the screen you were on and your browser, so problems are easier to fix.</p>
       <div class="two"><button class="big alt" id="fbC">Cancel</button><button class="big" id="fbS">Send</button></div>`;
     $('#fbK').onclick=e=>{const b=e.target.closest('[data-fk]');if(!b)return;document.querySelectorAll('#fbK [data-fk]').forEach(x=>x.setAttribute('aria-pressed',x===b))};
+    if(fbPre)document.querySelectorAll('#fbK [data-fk]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.fk==='idea'));fbPre='';
     $('#fbC').onclick=closeModal;
     $('#fbS').onclick=async()=>{const m=$('#fbM').value.trim();if(m.length<3){$('#fbM').focus();return}
       const kind=(document.querySelector('#fbK [aria-pressed=true]')||{}).dataset?.fk||'bug';const id='f'+Date.now().toString(36)+uid();
@@ -1242,8 +1253,8 @@ async function feedbackInbox(){
   const all=[];
   await Promise.all(Object.entries(people).map(async([id,p])=>{try{const s=await uref(id).collection('feedback').get();s.docs.forEach(d=>all.push({...d.data(),who:p.name||p.email||id}))}catch(e){}}));
   all.sort((a,b)=>String(b.at).localeCompare(String(a.at)));
-  const ic={bug:'🐞',idea:'💡',question:'❓'};
-  if($('#fbL'))$('#fbL').innerHTML=all.map(x=>`<div style="border-top:1px solid var(--line);padding:8px 0"><div class="row"><b class="sp">${ic[x.kind]||'•'} ${esc(x.who)}</b><span class="muted">${esc(String(x.at||'').slice(0,16).replace('T',' '))}</span></div><p style="margin:4px 0;white-space:pre-wrap">${esc(x.message)}</p><span class="muted" style="font-size:12px">Screen: ${esc(x.tab||'')} · ${esc(x.screen||'')}</span></div>`).join('')||'<p class="muted">No feedback yet.</p>';
+  const ic={bug:'🐞',idea:'💡',question:'❓',help:'🛟'};
+  if($('#fbL'))$('#fbL').innerHTML=all.map(x=>`<div style="border-top:1px solid var(--line);padding:8px 0"><div class="row"><b class="sp">${ic[x.kind]||'•'} ${esc(x.who)}</b><span class="muted">${esc(String(x.at||'').slice(0,16).replace('T',' '))}</span></div><p style="margin:4px 0;white-space:pre-wrap">${esc(x.message)}</p>${x.answer?`<p class="muted" style="margin:2px 0;font-size:13px;white-space:pre-wrap">AI: ${esc(x.answer)}</p>`:''}<span class="muted" style="font-size:12px">Screen: ${esc(x.tab||'')} · ${esc(x.screen||'')}</span></div>`).join('')||'<p class="muted">No feedback yet.</p>';
 }
 function areasEdit(){
   modal(`<h3>Life areas</h3><p class="muted">One per line. Goals keep their area if you rename or remove it.</p><textarea id="aT" rows="11" style="width:100%">${esc(lifeAreas().join('\n'))}</textarea><div class="two" style="margin-top:14px"><button class="big alt" id="aC">Cancel</button><button class="big" id="aS">Save</button></div>`);

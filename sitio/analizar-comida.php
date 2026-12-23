@@ -25,7 +25,7 @@ $in = json_decode(file_get_contents('php://input'), true);
 $token = $in['token'] ?? '';
 $img = $in['imagen'] ?? '';
 $modo = $in['modo'] ?? 'foto';
-if (!$token || (!in_array($modo, ['calcular', 'series', 'coach']) && !$img)) fallo(400, 'Faltan datos');
+if (!$token || (!in_array($modo, ['calcular', 'series', 'coach', 'ayuda']) && !$img)) fallo(400, 'Faltan datos');
 if (strlen($img) > 1500000) fallo(413, 'Imagen demasiado grande');
 
 // --- Verificar el token de Firebase (RS256, certificados públicos de Google) ---
@@ -90,6 +90,16 @@ if ($modo === 'detectar') {
     . 'Answer in the language of the question, in at most 150 words, starting with what to do. Rules: max 3 new habits at a time; 70% weekly adherence before adding a new area; a habit is installed after 3 weeks at 80%. '
     . 'Never give medical, medication or supplement dosage advice; suggest a professional for persistent symptoms. Reply ONLY with JSON: {"respuesta": "your answer"}.';
   $content = [['type' => 'text', 'text' => "Question: " . $preg . "\nData: " . $datos]];
+} elseif ($modo === 'ayuda') {
+  $preg = mb_substr(trim((string)($in['pregunta'] ?? '')), 0, 600);
+  if ($preg === '') fallo(400, 'Faltan datos');
+  $guia = mb_substr((string)($in['guia'] ?? ''), 0, 8000);
+  $hist = mb_substr((string)($in['historial'] ?? ''), 0, 3000);
+  $sistema = 'You are the in-app help assistant of "Quantum Performance", a web app for strength training, nutrition, body tracking and habits. '
+    . 'Explain step by step how to do things in the app, using ONLY the app guide below; name buttons and screens exactly as in the guide (the app UI is in English). '
+    . 'Answer in the language of the question, briefly (max 120 words), with numbered steps when useful. If the app cannot do it, or you are not sure, say so honestly and set "sugerir_feedback": true so the user can send it as a feature request. '
+    . 'Never give medical, medication or supplement dosage advice. Reply ONLY with JSON: {"respuesta": "...", "sugerir_feedback": true|false}. App guide: ' . $guia;
+  $content = [['type' => 'text', 'text' => ($hist ? "Earlier in this chat:\n" . $hist . "\n\n" : '') . "Question: " . $preg]];
 } elseif ($modo === 'suplemento') {
   if (!preg_match('#^data:(image/(jpeg|png|webp));base64,(.+)$#', $img, $m)) fallo(400, 'Formato de imagen no válido');
   $sistema = 'You read supplement labels. Reply ONLY with valid JSON: {"nombre": product name in English (max 60 chars), "marca": brand or "", '
