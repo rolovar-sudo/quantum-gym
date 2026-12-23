@@ -172,6 +172,7 @@ header.top{background:radial-gradient(120% 140% at 100% 0%,rgba(31,179,251,.28),
   <section id="v-nutri" hidden></section>
   <section id="v-home" hidden></section>
   <section id="v-track" hidden></section>
+  <section id="v-plan" hidden></section>
 </main>
 
 <nav class="tabs" aria-label="Secciones">
@@ -267,7 +268,7 @@ const anim=id=>IMG.has(id)?`<div class="anim" role="img" aria-label="Movement an
 const ACT=[['tenis','Tennis'],['z2','Long cardio (zone 2)'],['mod','Moderate cardio'],['hiit','Intense cardio'],['mov','Mobility'],['otra','Other']];
 
 /* ---------- estado ---------- */
-const EMPTY=()=>({exercises:{},config:{days:null,restC:180,restA:120,goalStrength:3,goalCardio:3,nutri:null},sessions:{},activities:{},body:{},meals:{},health:{},supps:{},suppDays:{},habits:{},habitDays:{}});
+const EMPTY=()=>({exercises:{},config:{days:null,restC:180,restA:120,goalStrength:3,goalCardio:3,nutri:null},sessions:{},activities:{},body:{},meals:{},health:{},supps:{},suppDays:{},habits:{},habitDays:{},tasks:{},goals:{},weekNotes:{}});
 let S=EMPTY();
 let fs=null,auth=null,me=null,meEmail='',profile=null,viewUid=null,people={},unsubs=[],dbMode='cargando';
 let tab='home',curEx=null,warm=false;
@@ -284,7 +285,7 @@ const healthList=()=>Object.values(S.health||{}).filter(h=>h&&h.date).sort((a,b)
 const active=()=>readOnly()?null:sessList().find(s=>!s.end);
 
 /* ---------- guardado en Firebase (caché sin conexión incluida) ---------- */
-const COLS=['exercises','sessions','activities','body','meals','health','supps','suppDays','habits','habitDays'];
+const COLS=['exercises','sessions','activities','body','meals','health','supps','suppDays','habits','habitDays','tasks','goals','weekNotes'];
 const uref=uid=>fs.collection('users').doc(uid);
 function put(col,id,obj){
   if(readOnly()){toast('Viewing another profile: read only');return}
@@ -541,10 +542,10 @@ function render(){
   document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===tab?'page':'false'));
   $('#seg').hidden=!W;
   $('#strip').hidden=tab==='home';
-  ['home','hoy','prog','hist','ajus','nutri','track'].forEach(t=>$('#v-'+t).hidden=t!==tab);
+  ['home','hoy','prog','hist','ajus','nutri','track','plan'].forEach(t=>$('#v-'+t).hidden=t!==tab);
   const wk=weekStats(ymd(monday(new Date())));
   $('#strip').innerHTML=`<span class="pill">Strength <b>${wk.str}/${S.config.goalStrength}</b></span><span class="pill">Cardio & tennis <b>${wk.cardio}/${S.config.goalCardio}</b></span><span class="pill">Sets <b>${wk.sets}</b></span>`;
-  ({home:rHome,hoy:rHoy,prog:rProg,hist:rHist,ajus:rAjus,nutri:rNutri,track:rTrack})[tab]();
+  ({home:rHome,hoy:rHoy,prog:rProg,hist:rHist,ajus:rAjus,nutri:rNutri,track:rTrack,plan:rPlan})[tab]();
   if(curEx)rEx();
 }
 function syncNote(){
@@ -1076,8 +1077,62 @@ function rHome(){
   h+=`<button class="hc" data-tab="hoy" style="${bg('sentadilla-1.webp')};background-blend-mode:luminosity"><h2>Workout</h2><small>${a?'Session in progress: '+esc(a.dayName||''):nx?'Up next: '+esc(nx.name):'Strength, cardio and tennis'}</small><div class="k">${wk.str} / ${S.config.goalStrength}</div><small>strength sessions this week · ${wk.sets} sets</small><span class="go">Open ›</span></button>`;
   h+=`<button class="hc" data-tab="nutri" style="${bg('nutrition.svg')}"><h2>Nutrition</h2><small>${ms.length} meal${ms.length===1?'':'s'} logged today</small><div class="k">${kg(Math.round(pr))}${T.prot?' / '+T.prot:''} g</div><small>protein today</small><span class="go">Open ›</span></button>`;
   h+=`<button class="hc" data-tab="track" style="${bg('tracking.svg')}"><h2>Tracking</h2><small>${lb?'Last weigh-in: '+esc(fmtD(lb.date)):'Starfit scale'}</small><div class="k">${lb?kg(lb.weight)+' kg':'—'}</div><small>${dw!=null?`${dw>0?'+':''}${kg(Math.round(dw*10)/10)} kg since ${esc(fmtD(ref.date))}`:lb&&lb.fat!=null?'body fat '+kg(lb.fat)+' %':'log your first weight'}</small><span class="go">Open ›</span></button>`;
+  {const ws0=ymd(monday(new Date()));const tk=Object.values(S.tasks||{}).filter(x=>x&&!x.deleted&&x.week===ws0);const gl=Object.values(S.goals||{}).filter(x=>x&&!x.deleted&&!x.done);
+  h+=`<button class="hc" data-tab="plan" style="min-height:120px;background:linear-gradient(135deg,#144F8F,#0B1424 70%)"><h2>Plan</h2><small>${tk.length?tk.filter(x=>x.done).length+'/'+tk.length+' tasks this week':'Weekly tasks & mindset'} · ${gl.length} active goal${gl.length===1?'':'s'}</small></button>`;}
   h+=habitSection();
   $('#v-home').innerHTML=h;
+}
+
+/* ---------- Plan: tareas semanales con foco/reflexión y metas por área de vida ---------- */
+const AREAS_DEF=['Health','Fitness','Mind','Career','Finances','Relationships','Family','Learning','Fun & recreation','Purpose'];
+const lifeAreas=()=>(S.config.areas&&S.config.areas.length?S.config.areas:AREAS_DEF);
+let planWeek=null;
+function rPlan(){
+  $('#ttl').textContent='Plan';$('#sub').textContent='Weekly tasks, mindset and goals by life area.';
+  const ws=planWeek||ymd(monday(new Date()));const cur=ws===ymd(monday(new Date()));const ro=readOnly();
+  const T=Object.values(S.tasks||{}).filter(x=>x&&!x.deleted&&x.week===ws).sort((a,b)=>(a.done-b.done)||(a.t||0)-(b.t||0));
+  const W=(S.weekNotes||{})[ws]||{};const nd=T.filter(x=>x.done).length;
+  let h=syncNote();
+  h+=`<div class="row" style="margin-top:14px"><button class="ghost" id="pPrev" aria-label="Previous week">‹</button><b class="sp" style="text-align:center">${cur?'This week':'Week of '+esc(fmtD(ws))}</b><button class="ghost" id="pNext" aria-label="Next week">›</button></div>`;
+  h+=`<h2>Mindset</h2><label for="wF">Focus for the week</label><input id="wF" value="${esc(W.focus||'')}" placeholder="One sentence: what matters most this week" ${ro?'disabled':''}>`;
+  h+=`<label>How did the week feel?</label><div class="chips" id="wM">${['😣','😕','😐','🙂','😄'].map((e,i)=>`<button type="button" data-wm="${i+1}" aria-pressed="${W.mood===i+1}" ${ro?'disabled':''}>${e}</button>`).join('')}</div>`;
+  h+=`<label for="wR">Reflection</label><textarea id="wR" rows="3" style="width:100%" placeholder="What worked, what to change next week" ${ro?'disabled':''}>${esc(W.reflection||'')}</textarea>`;
+  h+=`<h2>Tasks <span class="muted" style="font-size:15px">${nd}/${T.length}</span></h2>`;
+  if(T.length)h+=`<div class="bar" style="grid-template-columns:1fr;margin-bottom:8px"><div><i class="${nd===T.length?'g':''}" style="width:${Math.round(nd/T.length*100)}%"></i></div></div>`;
+  h+=`<div class="plan">${T.map(x=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><button class="ghost" data-tk="${esc(x.id)}" aria-pressed="${!!x.done}" style="min-width:44px;font-size:18px" ${ro?'disabled':''}>${x.done?'✓':'○'}</button><span class="sp" style="${x.done?'text-decoration:line-through;opacity:.6':''}">${esc(x.title)}${x.area?`<br><span class="muted">${esc(x.area)}</span>`:''}</span>${ro?'':`<button class="ghost" data-tkd="${esc(x.id)}" aria-label="Delete">✕</button>`}</div>`).join('')||'<p class="muted">No tasks yet for this week.</p>'}</div>`;
+  if(!ro)h+=`<form id="tF"><input id="tT" placeholder="New task" required><div class="two"><select id="tA"><option value="">No area</option>${lifeAreas().map(a=>`<option>${esc(a)}</option>`).join('')}</select><button class="big" type="submit" style="margin:0">Add</button></div></form>`;
+  const G=Object.values(S.goals||{}).filter(x=>x&&!x.deleted);
+  h+=`<h2>Goals by area</h2>`;
+  const ar=[...lifeAreas(),...new Set(G.map(g=>g.area).filter(a=>a&&!lifeAreas().includes(a)))];
+  h+=ar.map(a=>{const g=G.filter(x=>x.area===a);return `<div class="plan"><div class="row"><b>${esc(a)}</b><span class="sp"></span>${ro?'':`<button class="ghost" data-gadd="${esc(a)}" aria-label="Add goal">+</button>`}</div>${g.map(x=>`<div style="padding:6px 0;border-top:1px solid var(--line);${ro?'':'cursor:pointer'}" ${ro?'':`data-ged="${esc(x.id)}"`}><div class="row"><span class="sp">${x.done?'✓ ':''}${esc(x.title)}</span><span class="muted">${x.due?esc(fmtD(x.due)):''}</span></div><div class="bar" style="grid-template-columns:1fr"><div><i class="${x.done||x.progress>=100?'g':''}" style="width:${x.done?100:Math.min(100,x.progress||0)}%"></i></div></div>${x.why?`<span class="muted" style="font-size:13px">${esc(x.why)}</span>`:''}</div>`).join('')||'<p class="muted" style="margin:4px 0">No goal yet.</p>'}</div>`}).join('');
+  if(!ro)h+=`<button class="ghost" id="aEd" style="width:100%">Edit life areas</button>`;
+  $('#v-plan').innerHTML=h;
+  if(!ro){
+    const saveW=patch=>{const cur=(S.weekNotes||{})[ws]||{id:ws};put('weekNotes',ws,{...cur,id:ws,...patch})};
+    $('#wF').onchange=()=>saveW({focus:$('#wF').value.trim().slice(0,200)});
+    $('#wR').onchange=()=>saveW({reflection:$('#wR').value.trim().slice(0,2000)});
+    $('#wM').onclick=e=>{const b=e.target.closest('[data-wm]');if(!b)return;saveW({mood:+b.dataset.wm});render()};
+    $('#tF').onsubmit=e=>{e.preventDefault();const t=$('#tT').value.trim();if(!t)return;const id='t'+uid();put('tasks',id,{id,week:ws,title:t.slice(0,140),area:$('#tA').value,done:false,t:Date.now()});render()};
+  }
+  $('#pPrev').onclick=()=>{planWeek=addDays(ws,-7);render()};$('#pNext').onclick=()=>{planWeek=addDays(ws,7);render()};
+}
+function goalEdit(x,area){
+  const g=x||{id:'g'+uid(),area,title:'',why:'',due:'',progress:0,done:false};
+  modal(`<h3>${x?'Edit goal':'New goal'} · ${esc(g.area)}</h3><label for="gT">Goal</label><input id="gT" value="${esc(g.title)}" placeholder="Specific and measurable">
+  <label for="gW">Why it matters (optional)</label><input id="gW" value="${esc(g.why||'')}">
+  <div class="two"><div><label for="gD">Target date</label><input id="gD" type="date" value="${esc(g.due||'')}"></div><div><label for="gP">Progress: <b id="gPv">${g.progress||0}%</b></label><input id="gP" type="range" min="0" max="100" step="5" value="${g.progress||0}"></div></div>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input id="gX" type="checkbox" ${g.done?'checked':''} style="width:auto"> Achieved</label>
+  <div class="two" style="margin-top:14px">${x?'<button class="big red" id="gDel">Delete</button>':'<button class="big alt" id="gC">Cancel</button>'}<button class="big" id="gS">Save</button></div>`);
+  $('#gP').oninput=()=>$('#gPv').textContent=$('#gP').value+'%';
+  if($('#gC'))$('#gC').onclick=closeModal;
+  if($('#gDel'))$('#gDel').onclick=()=>{put('goals',g.id,{id:g.id,deleted:true});closeModal();render()};
+  $('#gS').onclick=()=>{const t=$('#gT').value.trim();if(!t){$('#gT').focus();return}
+    put('goals',g.id,{id:g.id,area:g.area,title:t.slice(0,140),why:$('#gW').value.trim().slice(0,200),due:$('#gD').value,progress:+$('#gP').value,done:$('#gX').checked});closeModal();render()};
+}
+function areasEdit(){
+  modal(`<h3>Life areas</h3><p class="muted">One per line. Goals keep their area if you rename or remove it.</p><textarea id="aT" rows="11" style="width:100%">${esc(lifeAreas().join('\n'))}</textarea><div class="two" style="margin-top:14px"><button class="big alt" id="aC">Cancel</button><button class="big" id="aS">Save</button></div>`);
+  $('#aC').onclick=closeModal;
+  $('#aS').onclick=()=>{const a=[...new Set($('#aT').value.split('\n').map(x=>x.trim()).filter(Boolean))].slice(0,20);put('config','config',{...S.config,areas:a.length?a:null});closeModal();render()};
 }
 
 /* ---------- Hábitos (Personal Performance: un área nueva por semana, máx. 3 instalándose) ---------- */
@@ -1245,7 +1300,7 @@ function saveSet(){
 }
 
 document.addEventListener('click',e=>{
-  const b=e.target.closest('button,[data-editm],[data-se],[data-eds],[data-hg]');if(!b)return;
+  const b=e.target.closest('button,[data-editm],[data-se],[data-eds],[data-hg],[data-ged]');if(!b)return;
   const d=b.dataset;
   if(d.tab){tab=d.tab;window.scrollTo(0,0);render();return}
   if(d.view){watch(d.view);drawWho();tab='prog';render();window.scrollTo(0,0);return}
@@ -1267,6 +1322,10 @@ document.addEventListener('click',e=>{
   if(d.del!==undefined){const a=active();const sets=[...a.sets];sets.splice(+d.del,1);put('sessions',a.id,{...a,sets});rEx();return}
   if(d.dels){confirmBox('Delete this session?','Delete',()=>{const s=S.sessions[d.dels];put('sessions',s.id,{...s,deleted:true});render()});return}
   if(d.hk){habitTick(d.hk);return}
+  if(d.tk){const x=S.tasks[d.tk];if(x){put('tasks',x.id,{...x,done:!x.done});render()}return}
+  if(d.tkd){put('tasks',d.tkd,{id:d.tkd,deleted:true});render();return}
+  if(d.gadd){goalEdit(null,d.gadd);return}
+  if(d.ged){const x=S.goals[d.ged];if(x)goalEdit(x);return}
   if(d.hg){if(readOnly())return;const [day,id]=d.hg.split('|');const cur=hDay(day);const done={...(cur.done||{})};if(done[id])delete done[id];else done[id]=true;put('habitDays',day,{...cur,id:day,done});render();return}
   if(d.sall){suppAll(d.sall);return}
   if(d.sk){suppTick(d.sk);return}
@@ -1318,6 +1377,7 @@ document.addEventListener('click',e=>{
       fs.collection('invites').doc(em).set({name,by:me,at:Date.now()},{merge:true}).then(()=>makeCode(em),err=>toast('Could not invite: '+(err.code||err.message)));break}
     case 'hW1':WEEK1.forEach(([n,a])=>habitAdd(n,a));toast('Week 1 · Sleep started');render();break;
     case 'hFz':{const d=today();const cur=hDay(d);if(!cur.frozen&&freezesLeft()<=0){toast('No freezes left this month');break}put('habitDays',d,{...cur,id:d,done:cur.done||{},frozen:!cur.frozen});render();break}
+    case 'aEd':areasEdit();break;
     case 'hMan':habitManage();break;
     case 'hRep':habitReport();break;
     case 'dict':dictate();break;
