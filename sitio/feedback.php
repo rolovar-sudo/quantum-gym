@@ -6,7 +6,7 @@ header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex');
 const PROYECTO = 'quantum-gym-1a86a';
 const TOKEN_HASH = '1cebeaf7435b1eb32639122b9c0845529574f749c05ab4b9454754165e50d45f';
-function fallo($c, $m) { http_response_code($c); echo json_encode(['error' => $m]); exit; }
+function fallo($c, $m) { echo json_encode(["error" => $m, "code" => $c]); exit; }
 function b64u($s) { return rtrim(strtr(base64_encode($s), '+/', '-_'), '='); }
 if (!hash_equals(TOKEN_HASH, hash('sha256', (string)($_GET['t'] ?? '')))) { sleep(1); fallo(403, 'Forbidden'); }
 $sa = null;
