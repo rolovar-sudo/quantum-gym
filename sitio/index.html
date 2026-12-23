@@ -29,6 +29,10 @@ h1{font-weight:800;font-size:clamp(26px,6vw,36px)}
 h2{font-weight:800;font-size:22px;margin:22px 0 10px}
 h3{font-weight:800;font-size:17px}
 .wrap{max-width:720px;margin:0 auto;padding:0 16px}
+body.wide .wrap{max-width:1360px}
+.dash{display:grid;gap:0 20px;grid-template-columns:1fr}
+@media(min-width:900px){.dash{grid-template-columns:repeat(2,minmax(0,1fr))}.dcard{background:var(--card);border-radius:18px;padding:4px 18px 16px;margin-top:16px}}
+@media(min-width:1300px){.dash{grid-template-columns:repeat(3,minmax(0,1fr))}}
 header.top{background:#0F1929;color:#F2EFE7;padding:14px 0 16px;position:relative;overflow:hidden}
 header.top::after{content:'';position:absolute;left:0;right:0;bottom:0;height:4px;background:linear-gradient(90deg,var(--deep),var(--glow))}
 .brand{display:flex;align-items:center;gap:8px;font:600 15px 'Space Grotesk',sans-serif;color:#9AA6B8;margin-bottom:8px}
@@ -268,7 +272,7 @@ const anim=id=>IMG.has(id)?`<div class="anim" role="img" aria-label="Movement an
 const ACT=[['tenis','Tennis'],['z2','Long cardio (zone 2)'],['mod','Moderate cardio'],['hiit','Intense cardio'],['mov','Mobility'],['otra','Other']];
 
 /* ---------- estado ---------- */
-const EMPTY=()=>({exercises:{},config:{days:null,restC:180,restA:120,goalStrength:3,goalCardio:3,nutri:null},sessions:{},activities:{},body:{},meals:{},health:{},supps:{},suppDays:{},habits:{},habitDays:{},tasks:{},goals:{},weekNotes:{}});
+const EMPTY=()=>({exercises:{},config:{days:null,restC:180,restA:120,goalStrength:3,goalCardio:3,nutri:null},sessions:{},activities:{},body:{},meals:{},health:{},supps:{},suppDays:{},habits:{},habitDays:{},tasks:{},goals:{},weekNotes:{},dayLogs:{},monthNotes:{}});
 let S=EMPTY();
 let fs=null,auth=null,me=null,meEmail='',profile=null,viewUid=null,people={},unsubs=[],dbMode='cargando';
 let tab='home',curEx=null,warm=false;
@@ -285,7 +289,7 @@ const healthList=()=>Object.values(S.health||{}).filter(h=>h&&h.date).sort((a,b)
 const active=()=>readOnly()?null:sessList().find(s=>!s.end);
 
 /* ---------- guardado en Firebase (caché sin conexión incluida) ---------- */
-const COLS=['exercises','sessions','activities','body','meals','health','supps','suppDays','habits','habitDays','tasks','goals','weekNotes'];
+const COLS=['exercises','sessions','activities','body','meals','health','supps','suppDays','habits','habitDays','tasks','goals','weekNotes','dayLogs','monthNotes'];
 const uref=uid=>fs.collection('users').doc(uid);
 function put(col,id,obj){
   if(readOnly()){toast('Viewing another profile: read only');return}
@@ -542,6 +546,7 @@ function render(){
   document.querySelectorAll('#seg button').forEach(b=>b.setAttribute('aria-current',b.dataset.tab===tab?'page':'false'));
   $('#seg').hidden=!W;
   $('#strip').hidden=tab==='home';
+  document.body.classList.toggle('wide',tab==='plan');
   ['home','hoy','prog','hist','ajus','nutri','track','plan'].forEach(t=>$('#v-'+t).hidden=t!==tab);
   const wk=weekStats(ymd(monday(new Date())));
   $('#strip').innerHTML=`<span class="pill">Strength <b>${wk.str}/${S.config.goalStrength}</b></span><span class="pill">Cardio & tennis <b>${wk.cardio}/${S.config.goalCardio}</b></span><span class="pill">Sets <b>${wk.sets}</b></span>`;
@@ -1078,7 +1083,7 @@ function rHome(){
   h+=`<button class="hc" data-tab="nutri" style="${bg('nutrition.svg')}"><h2>Nutrition</h2><small>${ms.length} meal${ms.length===1?'':'s'} logged today</small><div class="k">${kg(Math.round(pr))}${T.prot?' / '+T.prot:''} g</div><small>protein today</small><span class="go">Open ›</span></button>`;
   h+=`<button class="hc" data-tab="track" style="${bg('tracking.svg')}"><h2>Tracking</h2><small>${lb?'Last weigh-in: '+esc(fmtD(lb.date)):'Starfit scale'}</small><div class="k">${lb?kg(lb.weight)+' kg':'—'}</div><small>${dw!=null?`${dw>0?'+':''}${kg(Math.round(dw*10)/10)} kg since ${esc(fmtD(ref.date))}`:lb&&lb.fat!=null?'body fat '+kg(lb.fat)+' %':'log your first weight'}</small><span class="go">Open ›</span></button>`;
   {const ws0=ymd(monday(new Date()));const tk=Object.values(S.tasks||{}).filter(x=>x&&!x.deleted&&x.week===ws0);const gl=Object.values(S.goals||{}).filter(x=>x&&!x.deleted&&!x.done);
-  h+=`<button class="hc" data-tab="plan" style="min-height:120px;background:linear-gradient(135deg,#144F8F,#0B1424 70%)"><h2>Plan</h2><small>${tk.length?tk.filter(x=>x.done).length+'/'+tk.length+' tasks this week':'Weekly tasks & mindset'} · ${gl.length} active goal${gl.length===1?'':'s'}</small></button>`;}
+  h+=`<button class="hc" data-tab="plan" style="min-height:120px;background:linear-gradient(135deg,#144F8F,#0B1424 70%)"><h2>Dashboard</h2><small>${tk.length?tk.filter(x=>x.done).length+'/'+tk.length+' tasks this week':'Weekly tasks & mindset'} · ${gl.length} active goal${gl.length===1?'':'s'}</small></button>`;}
   h+=habitSection();
   $('#v-home').innerHTML=h;
 }
@@ -1086,48 +1091,116 @@ function rHome(){
 /* ---------- Plan: tareas semanales con foco/reflexión y metas por área de vida ---------- */
 const AREAS_DEF=['Health','Fitness','Mind','Career','Finances','Relationships','Family','Learning','Fun & recreation','Purpose'];
 const lifeAreas=()=>(S.config.areas&&S.config.areas.length?S.config.areas:AREAS_DEF);
-let planWeek=null;
+let planWeek=null,planDay=null,insSel=null,coachAns='';
+const MOODS=['😣','😕','😐','🙂','😄'];
+const taskList=()=>Object.values(S.tasks||{}).filter(x=>x&&!x.deleted);
+const taskDay=x=>x.day||'';
+function miniRing(p,lab,sel){const r=13,c=2*Math.PI*r;return `<svg viewBox="0 0 34 34" width="34" height="34" aria-hidden="true"><circle cx="17" cy="17" r="${r}" fill="none" stroke="var(--line)" stroke-width="4"/>${p>0?`<circle cx="17" cy="17" r="${r}" fill="none" stroke="${p>=100?'#3DD68C':'var(--blue)'}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${c*p/100} ${c}" transform="rotate(-90 17 17)"/>`:''}<text x="17" y="21" text-anchor="middle" fill="currentColor" style="font:700 11px Inter,sans-serif">${lab}</text></svg>`}
 function rPlan(){
-  $('#ttl').textContent='Plan';$('#sub').textContent='Weekly tasks, mindset and goals by life area.';
-  const ws=planWeek||ymd(monday(new Date()));const cur=ws===ymd(monday(new Date()));const ro=readOnly();
-  const T=Object.values(S.tasks||{}).filter(x=>x&&!x.deleted&&x.week===ws).sort((a,b)=>(a.done-b.done)||(a.t||0)-(b.t||0));
-  const W=(S.weekNotes||{})[ws]||{};const nd=T.filter(x=>x.done).length;
-  let h=syncNote();
-  h+=`<div class="row" style="margin-top:14px"><button class="ghost" id="pPrev" aria-label="Previous week">‹</button><b class="sp" style="text-align:center">${cur?'This week':'Week of '+esc(fmtD(ws))}</b><button class="ghost" id="pNext" aria-label="Next week">›</button></div>`;
-  h+=`<h2>Mindset</h2><label for="wF">Focus for the week</label><input id="wF" value="${esc(W.focus||'')}" placeholder="One sentence: what matters most this week" ${ro?'disabled':''}>`;
-  h+=`<label>How did the week feel?</label><div class="chips" id="wM">${['😣','😕','😐','🙂','😄'].map((e,i)=>`<button type="button" data-wm="${i+1}" aria-pressed="${W.mood===i+1}" ${ro?'disabled':''}>${e}</button>`).join('')}</div>`;
-  h+=`<label for="wR">Reflection</label><textarea id="wR" rows="3" style="width:100%" placeholder="What worked, what to change next week" ${ro?'disabled':''}>${esc(W.reflection||'')}</textarea>`;
-  h+=`<h2>Tasks <span class="muted" style="font-size:15px">${nd}/${T.length}</span></h2>`;
-  if(T.length)h+=`<div class="bar" style="grid-template-columns:1fr;margin-bottom:8px"><div><i class="${nd===T.length?'g':''}" style="width:${Math.round(nd/T.length*100)}%"></i></div></div>`;
-  h+=`<div class="plan">${T.map(x=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><button class="ghost" data-tk="${esc(x.id)}" aria-pressed="${!!x.done}" style="min-width:44px;font-size:18px" ${ro?'disabled':''}>${x.done?'✓':'○'}</button><span class="sp" style="${x.done?'text-decoration:line-through;opacity:.6':''}">${esc(x.title)}${x.area?`<br><span class="muted">${esc(x.area)}</span>`:''}</span>${ro?'':`<button class="ghost" data-tkd="${esc(x.id)}" aria-label="Delete">✕</button>`}</div>`).join('')||'<p class="muted">No tasks yet for this week.</p>'}</div>`;
-  if(!ro)h+=`<form id="tF"><input id="tT" placeholder="New task" required><div class="two"><select id="tA"><option value="">No area</option>${lifeAreas().map(a=>`<option>${esc(a)}</option>`).join('')}</select><button class="big" type="submit" style="margin:0">Add</button></div></form>`;
+  autoFreeze();
+  $('#ttl').textContent='Dashboard';$('#sub').textContent='Habits, tasks, goals and insights in one place.';
+  const ws=planWeek||ymd(monday(new Date()));if(!planDay||ymd(monday(parseD(planDay)))!==ws)planDay=(ws===ymd(monday(new Date())))?today():ws;
+  const ro=readOnly(),cur=ws===ymd(monday(new Date()));
+  let h=syncNote()+`<div class="row" style="margin-top:14px"><button class="ghost" id="pPrev" aria-label="Previous week">‹</button><b class="sp" style="text-align:center">${cur?'This week':'Week of '+esc(fmtD(ws))}</b><button class="ghost" id="pNext" aria-label="Next week">›</button></div><div class="dash">`;
+  // 1. Hábitos
+  h+=`<section class="dcard">${habitSection(true)}</section>`;
+  // 2. Tareas por día + energía/enfoque/motivación
+  const T=taskList().filter(x=>x.week===ws);const days7=Array.from({length:7},(_,i)=>addDays(ws,i));
+  h+=`<section class="dcard"><h2>Tasks</h2><div class="row" style="justify-content:space-between;gap:2px">${days7.map(d=>{const t=T.filter(x=>taskDay(x)===d);const p=t.length?Math.round(t.filter(x=>x.done).length/t.length*100):0;
+    return `<button class="ghost" data-pday="${d}" aria-pressed="${d===planDay}" style="padding:4px 2px;flex:1;display:flex;flex-direction:column;align-items:center;gap:2px${d===planDay?';outline:2px solid var(--blue)':''}"><span style="font-size:11px">${'MTWTFSS'[days7.indexOf(d)]}</span>${miniRing(p,parseD(d).getDate())}</button>`}).join('')}</div>`;
+  const TD=T.filter(x=>taskDay(x)===planDay).sort((a,b)=>(a.done-b.done)||(a.t||0)-(b.t||0)),TA=T.filter(x=>!taskDay(x));
+  const tRow=x=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><button class="ghost" data-tk="${esc(x.id)}" aria-pressed="${!!x.done}" style="min-width:44px;font-size:18px" ${ro?'disabled':''}>${x.done?'✓':'○'}</button><span class="sp" style="${x.done?'text-decoration:line-through;opacity:.6':''}">${esc(x.title)}${x.area?`<br><span class="muted">${esc(x.area)}</span>`:''}</span>${ro?'':`<button class="ghost" data-tkd="${esc(x.id)}" aria-label="Delete">✕</button>`}</div>`;
+  h+=`<h3 style="margin:12px 0 4px">${esc(fmtD(planDay))} <span class="muted" style="font-size:14px">${TD.filter(x=>x.done).length}/${TD.length}</span></h3><div class="plan">${TD.map(tRow).join('')||'<p class="muted">No tasks for this day.</p>'}</div>`;
+  if(!ro)h+=`<form id="tF"><input id="tT" placeholder="New task for ${esc(fmtD(planDay))}" required><div class="two"><select id="tA"><option value="">No area</option>${lifeAreas().map(a=>`<option>${esc(a)}</option>`).join('')}</select><button class="big" type="submit" style="margin:0">Add</button></div></form><button class="ghost" id="tCopy" style="width:100%;margin-top:6px">Copy yesterday's list</button>`;
+  if(TA.length)h+=`<h3 style="margin:12px 0 4px">Anytime this week</h3><div class="plan">${TA.map(tRow).join('')}</div>`;
+  const L=(S.dayLogs||{})[planDay]||{};
+  h+=`<h3 style="margin:14px 0 4px">Check-in · ${esc(fmtD(planDay))}</h3>`+[['energy','Energy'],['focus','Focus'],['motivation','Motivation']].map(([k,n])=>`<div class="row" style="gap:6px;margin:4px 0"><span style="width:92px">${n}</span>${[1,2,3,4,5].map(v=>`<button class="ghost" data-dl="${k}|${v}" aria-pressed="${L[k]===v}" style="flex:1;padding:6px 0" ${ro?'disabled':''}>${v}</button>`).join('')}</div>`).join('');
+  h+=`</section>`;
+  // 3. Mindset semanal
+  const W=(S.weekNotes||{})[ws]||{};
+  h+=`<section class="dcard"><h2>Mindset</h2><label for="wF">Focus for the week</label><input id="wF" value="${esc(W.focus||'')}" placeholder="One sentence: what matters most this week" ${ro?'disabled':''}>
+    <label>How did the week feel?</label><div class="chips" id="wM">${MOODS.map((e,i)=>`<button type="button" data-wm="${i+1}" aria-pressed="${W.mood===i+1}" ${ro?'disabled':''}>${e}</button>`).join('')}</div>
+    <label for="wR">Weekly reflection</label><textarea id="wR" rows="3" style="width:100%" placeholder="What worked, what to change next week" ${ro?'disabled':''}>${esc(W.reflection||'')}</textarea></section>`;
+  // 4. Metas con pasos
   const G=Object.values(S.goals||{}).filter(x=>x&&!x.deleted);
-  h+=`<h2>Goals by area</h2>`;
   const ar=[...lifeAreas(),...new Set(G.map(g=>g.area).filter(a=>a&&!lifeAreas().includes(a)))];
-  h+=ar.map(a=>{const g=G.filter(x=>x.area===a);return `<div class="plan"><div class="row"><b>${esc(a)}</b><span class="sp"></span>${ro?'':`<button class="ghost" data-gadd="${esc(a)}" aria-label="Add goal">+</button>`}</div>${g.map(x=>`<div style="padding:6px 0;border-top:1px solid var(--line);${ro?'':'cursor:pointer'}" ${ro?'':`data-ged="${esc(x.id)}"`}><div class="row"><span class="sp">${x.done?'✓ ':''}${esc(x.title)}</span><span class="muted">${x.due?esc(fmtD(x.due)):''}</span></div><div class="bar" style="grid-template-columns:1fr"><div><i class="${x.done||x.progress>=100?'g':''}" style="width:${x.done?100:Math.min(100,x.progress||0)}%"></i></div></div>${x.why?`<span class="muted" style="font-size:13px">${esc(x.why)}</span>`:''}</div>`).join('')||'<p class="muted" style="margin:4px 0">No goal yet.</p>'}</div>`}).join('');
-  if(!ro)h+=`<button class="ghost" id="aEd" style="width:100%">Edit life areas</button>`;
+  h+=`<section class="dcard"><h2>Goals by area</h2>`+ar.map(a=>{const g=G.filter(x=>x.area===a);return `<div class="plan"><div class="row"><b>${esc(a)}</b><span class="sp"></span>${ro?'':`<button class="ghost" data-gadd="${esc(a)}" aria-label="Add goal">+</button>`}</div>${g.map(x=>{const st=x.steps||[];const pr=goalPct(x);
+    return `<div style="padding:6px 0;border-top:1px solid var(--line)"><div class="row" ${ro?'':`data-ged="${esc(x.id)}" style="cursor:pointer"`}><span class="sp">${x.done?'✓ ':''}<b>${esc(x.title)}</b></span><span class="muted">${x.due?esc(fmtD(x.due)):''} · ${pr}%</span></div><div class="bar" style="grid-template-columns:1fr"><div><i class="${pr>=100?'g':''}" style="width:${pr}%"></i></div></div>
+      ${st.map((z,i)=>`<div class="row" style="gap:6px;padding:2px 0"><button class="ghost" data-gs="${esc(x.id)}|${i}" aria-pressed="${!!z.done}" style="min-width:34px;padding:2px" ${ro?'disabled':''}>${z.done?'✓':'○'}</button><span class="sp" style="font-size:14px;${z.done?'text-decoration:line-through;opacity:.6':''}">${esc(z.t)}</span></div>`).join('')}</div>`}).join('')||'<p class="muted" style="margin:4px 0">No goal yet.</p>'}</div>`}).join('')+(ro?'':`<button class="ghost" id="aEd" style="width:100%">Edit life areas</button>`)+`</section>`;
+  // 5. Insights + ranking
+  h+=`<section class="dcard">${insights()}</section>`;
+  // 6. Reflexión mensual
+  const mo=planDay.slice(0,7),M=(S.monthNotes||{})[mo]||{};
+  h+=`<section class="dcard"><h2>Monthly reflection · ${esc(parseD(mo+'-01').toLocaleDateString('en-GB',{month:'long',year:'numeric'}))}</h2>`+[['wins','Wins'],['lessons','Lessons'],['next','Focus for next month']].map(([k,n])=>`<label for="m_${k}">${n}</label><textarea id="m_${k}" data-mn="${k}" rows="2" style="width:100%" ${ro?'disabled':''}>${esc(M[k]||'')}</textarea>`).join('')+`</section>`;
+  // 7. Asistente de IA
+  if(!ro)h+=`<section class="dcard"><h2>AI coach</h2><p class="muted">Ask about your habits, tasks, goals and check-ins. It reads your last 30 days.</p><textarea id="cQ" rows="2" style="width:100%" placeholder="e.g. What should I focus on next week?"></textarea><button class="big" id="cGo">Ask</button><div id="cA">${coachAns}</div></section>`;
+  h+=`</div>`;
   $('#v-plan').innerHTML=h;
   if(!ro){
-    const saveW=patch=>{const cur=(S.weekNotes||{})[ws]||{id:ws};put('weekNotes',ws,{...cur,id:ws,...patch})};
+    const saveW=patch=>{const c=(S.weekNotes||{})[ws]||{id:ws};put('weekNotes',ws,{...c,id:ws,...patch})};
     $('#wF').onchange=()=>saveW({focus:$('#wF').value.trim().slice(0,200)});
     $('#wR').onchange=()=>saveW({reflection:$('#wR').value.trim().slice(0,2000)});
     $('#wM').onclick=e=>{const b=e.target.closest('[data-wm]');if(!b)return;saveW({mood:+b.dataset.wm});render()};
-    $('#tF').onsubmit=e=>{e.preventDefault();const t=$('#tT').value.trim();if(!t)return;const id='t'+uid();put('tasks',id,{id,week:ws,title:t.slice(0,140),area:$('#tA').value,done:false,t:Date.now()});render()};
+    $('#tF').onsubmit=e=>{e.preventDefault();const t=$('#tT').value.trim();if(!t)return;const id='t'+uid();put('tasks',id,{id,week:ws,day:planDay,title:t.slice(0,140),area:$('#tA').value,done:false,t:Date.now()});render()};
+    document.querySelectorAll('[data-mn]').forEach(el=>el.onchange=()=>{const c=(S.monthNotes||{})[mo]||{id:mo};put('monthNotes',mo,{...c,id:mo,[el.dataset.mn]:el.value.trim().slice(0,2000)})});
   }
-  $('#pPrev').onclick=()=>{planWeek=addDays(ws,-7);render()};$('#pNext').onclick=()=>{planWeek=addDays(ws,7);render()};
+  $('#pPrev').onclick=()=>{planWeek=addDays(ws,-7);planDay=null;render()};$('#pNext').onclick=()=>{planWeek=addDays(ws,7);planDay=null;render()};
 }
+const goalPct=x=>{if(x.done)return 100;const st=x.steps||[];return st.length?Math.round(st.filter(z=>z.done).length/st.length*100):Math.min(100,x.progress||0)};
+function habitPct30(h){const t=today();if(hFreq(h)==='monthly')return habitMonth(h,t.slice(0,7)).pct;
+  if(hFreq(h)==='weekly'){let el=0,ok=0;for(let w=0;w<5;w++){const r=habitWeek(h,addDays(ymd(monday(new Date())),-7*w));el+=r.el;ok+=r.ok}return el?Math.round(ok/el*100):null}
+  let el=0,ok=0;for(let i=0;i<30;i++){const d=addDays(t,-i);if(d<(h.start||d))break;if(hFz(d,h.id))continue;el++;if(hDone(d,h.id))ok++}return el?Math.round(ok/el*100):null}
+function weekPct(H,ws){let el=0,ok=0;H.forEach(x=>{const r=habitWeek(x,ws);el+=r.el;ok+=r.ok});return el?Math.round(ok/el*100):null}
+function insights(){
+  const H=habitList().filter(x=>(x.start||today())<=today());let h=`<h2>Insights</h2>`;
+  if(!H.length)return h+'<p class="muted">Add habits to see your insights.</p>';
+  const ws=ymd(monday(new Date())),a=weekPct(H,ws),b=weekPct(H,addDays(ws,-7));
+  const r=H.map(x=>({x,p:habitPct30(x),tw:habitWeek(x,ws).pct,lw:habitWeek(x,addDays(ws,-7)).pct})).filter(z=>z.p!=null).sort((p,q)=>q.p-p.p);
+  const all=r.length?Math.round(r.reduce((s,z)=>s+z.p,0)/r.length):0;
+  const T=taskList().filter(x=>x.week===ws),tp=T.length?Math.round(T.filter(x=>x.done).length/T.length*100):null;
+  const logs=Array.from({length:7},(_,i)=>(S.dayLogs||{})[addDays(ws,i)]).filter(Boolean);const avg=k=>{const v=logs.map(x=>x[k]).filter(Boolean);return v.length?(v.reduce((s,n)=>s+n,0)/v.length).toFixed(1):'–'};
+  h+=`<div class="kpis"><div class="kpi"><b>${all}%</b><span>consistency, 30 days</span></div><div class="kpi"><b>${a??'–'}%</b><span>this week ${a!=null&&b!=null?`<b style="color:${a>=b?'#3DD68C':'#F5A623'}">${a>=b?'▲':'▼'} ${Math.abs(a-b)}</b> vs last`:''}</span></div></div>`;
+  h+=`<div class="kpis"><div class="kpi"><b>${tp??'–'}${tp!=null?'%':''}</b><span>tasks done this week</span></div><div class="kpi"><b>${avg('energy')} · ${avg('focus')} · ${avg('motivation')}</b><span>energy · focus · motivation (avg /5)</span></div></div>`;
+  // gráfica interactiva: % diario de 30 días
+  const days=Array.from({length:30},(_,i)=>addDays(today(),i-29));
+  const dp=days.map(d=>{const hs=H.filter(x=>hFreq(x)==='daily'&&(x.start||d)<=d&&!hFz(d,x.id));return hs.length?Math.round(hs.filter(x=>hDone(d,x.id)).length/hs.length*100):null});
+  const sel=insSel&&days.includes(insSel)?insSel:today();const si=days.indexOf(sel);
+  h+=`<h3 style="margin:12px 0 4px">Daily habits, last 30 days</h3><div style="display:flex;align-items:flex-end;gap:2px;height:80px">${dp.map((v,i)=>`<div data-ins="${days[i]}" style="flex:1;cursor:pointer;height:${v==null?2:Math.max(3,v*0.8)}px;background:${v==null?'var(--line)':v>=70?'#3DD68C':'var(--blue)'};border-radius:3px 3px 0 0;${i===si?'outline:2px solid #F2EFE7':''}" title="${days[i]}: ${v??'–'}%"></div>`).join('')}</div>
+    <p class="muted" style="margin:4px 0">${esc(fmtD(sel))}: <b>${dp[si]??'–'}%</b> of daily habits${hFrozen(sel)?' · frozen':''}. Tap a bar.</p>`;
+  h+=`<h3 style="margin:12px 0 4px">Habit ranking</h3><div class="plan">${r.map((z,i)=>`<div class="row" style="padding:5px 0;border-top:1px solid var(--line)"><b style="width:26px">${i+1}</b><span class="sp">${esc(z.x.name)}<br><span class="muted">${i===0&&r.length>1?'strongest · ':i===r.length-1&&r.length>1?'needs attention · ':''}🔥 ${habitStreak(z.x)}${unit(z.x)}${z.tw!=null&&z.lw!=null?` · ${z.tw>=z.lw?'holding ▲':'slipping ▼'}`:''}</span></span><b>${z.p}%</b></div>`).join('')}</div>`;
+  return h;
+}
+function coachData(){
+  const H=habitList(),ws=ymd(monday(new Date()));
+  return {hoy:today(),habitos:H.map(x=>({nombre:x.name,area:x.area,frecuencia:hFreq(x),objetivo:hTarget(x),pct30:habitPct30(x),racha:habitStreak(x)+unit(x),esta_semana:habitWeek(x,ws).pct,semana_pasada:habitWeek(x,addDays(ws,-7)).pct})),
+    tareas_semana:taskList().filter(x=>x.week===ws).map(x=>({t:x.title,area:x.area,hecha:!!x.done,dia:x.day||''})),
+    metas:Object.values(S.goals||{}).filter(x=>x&&!x.deleted).map(x=>({area:x.area,meta:x.title,fecha:x.due,progreso:goalPct(x),pasos:(x.steps||[]).map(z=>z.t+(z.done?' ✓':''))})),
+    checkins:Array.from({length:14},(_,i)=>addDays(today(),-i)).map(d=>({d,...((S.dayLogs||{})[d]||{})})).filter(x=>x.energy||x.focus||x.motivation),
+    foco_semana:((S.weekNotes||{})[ws]||{}).focus||'',reflexion_semana_pasada:((S.weekNotes||{})[addDays(ws,-7)]||{}).reflection||''};
+}
+async function askCoach(){const q=$('#cQ').value.trim();if(!q){$('#cQ').focus();return}const b=$('#cGo');b.disabled=true;b.textContent='Thinking…';
+  try{const j=await aiCall({modo:'coach',pregunta:q,datos:coachData()});coachAns=`<div class="banner" style="margin-top:10px;white-space:pre-wrap">${esc(j.respuesta||'')}</div>`}
+  catch(e){coachAns=`<p class="muted">Could not answer: ${esc(e.message)}</p>`}
+  if($('#cA'))$('#cA').innerHTML=coachAns;b.disabled=false;b.textContent='Ask'}
 function goalEdit(x,area){
-  const g=x||{id:'g'+uid(),area,title:'',why:'',due:'',progress:0,done:false};
+  const g=x||{id:'g'+uid(),area,title:'',why:'',due:'',progress:0,done:false,steps:[]};let steps=JSON.parse(JSON.stringify(g.steps||[]));
+  const drawSteps=()=>{$('#gSL').innerHTML=steps.map((z,i)=>`<div class="row" style="gap:6px"><span class="sp">${z.done?'✓ ':''}${esc(z.t)}</span><button class="ghost" type="button" data-gsr="${i}" aria-label="Remove step">✕</button></div>`).join('')||'<p class="muted">No steps yet: progress is set by hand.</p>';$('#gPw').hidden=steps.length>0};
   modal(`<h3>${x?'Edit goal':'New goal'} · ${esc(g.area)}</h3><label for="gT">Goal</label><input id="gT" value="${esc(g.title)}" placeholder="Specific and measurable">
   <label for="gW">Why it matters (optional)</label><input id="gW" value="${esc(g.why||'')}">
-  <div class="two"><div><label for="gD">Target date</label><input id="gD" type="date" value="${esc(g.due||'')}"></div><div><label for="gP">Progress: <b id="gPv">${g.progress||0}%</b></label><input id="gP" type="range" min="0" max="100" step="5" value="${g.progress||0}"></div></div>
+  <label for="gD">Deadline</label><input id="gD" type="date" value="${esc(g.due||'')}">
+  <label>Steps</label><div id="gSL"></div><div class="row" style="gap:6px"><input id="gSN" placeholder="Add a step" class="sp"><button class="ghost" type="button" id="gSA">+</button></div>
+  <div id="gPw"><label for="gP">Progress: <b id="gPv">${g.progress||0}%</b></label><input id="gP" type="range" min="0" max="100" step="5" value="${g.progress||0}"></div>
   <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input id="gX" type="checkbox" ${g.done?'checked':''} style="width:auto"> Achieved</label>
   <div class="two" style="margin-top:14px">${x?'<button class="big red" id="gDel">Delete</button>':'<button class="big alt" id="gC">Cancel</button>'}<button class="big" id="gS">Save</button></div>`);
+  drawSteps();
+  $('#gSA').onclick=()=>{const t=$('#gSN').value.trim();if(!t)return;steps.push({t:t.slice(0,120),done:false});$('#gSN').value='';drawSteps()};
+  $('#gSN').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('#gSA').click()}};
+  $('#gSL').onclick=e=>{const b=e.target.closest('[data-gsr]');if(!b)return;e.stopPropagation();steps.splice(+b.dataset.gsr,1);drawSteps()};
   $('#gP').oninput=()=>$('#gPv').textContent=$('#gP').value+'%';
   if($('#gC'))$('#gC').onclick=closeModal;
   if($('#gDel'))$('#gDel').onclick=()=>{put('goals',g.id,{id:g.id,deleted:true});closeModal();render()};
   $('#gS').onclick=()=>{const t=$('#gT').value.trim();if(!t){$('#gT').focus();return}
-    put('goals',g.id,{id:g.id,area:g.area,title:t.slice(0,140),why:$('#gW').value.trim().slice(0,200),due:$('#gD').value,progress:+$('#gP').value,done:$('#gX').checked});closeModal();render()};
+    put('goals',g.id,{id:g.id,area:g.area,title:t.slice(0,140),why:$('#gW').value.trim().slice(0,200),due:$('#gD').value,progress:+$('#gP').value,done:$('#gX').checked,steps});closeModal();render()};
 }
 function areasEdit(){
   modal(`<h3>Life areas</h3><p class="muted">One per line. Goals keep their area if you rename or remove it.</p><textarea id="aT" rows="11" style="width:100%">${esc(lifeAreas().join('\n'))}</textarea><div class="two" style="margin-top:14px"><button class="big alt" id="aC">Cancel</button><button class="big" id="aS">Save</button></div>`);
@@ -1140,26 +1213,46 @@ const AREAS=['Sleep','Stress','Exercise','Nutrition','Light','Focus','Growth'];
 const WEEK1=[['Woke up at 7:30 (±30 min)','Sleep'],['Morning light in the first hour (lamp 20–30 min or 5–10 min outside)','Sleep'],['No caffeine after 14:00','Sleep']];
 const habitList=()=>Object.values(S.habits||{}).filter(x=>x&&!x.deleted).sort((a,b)=>(a.start||'').localeCompare(b.start||'')||(a.order||0)-(b.order||0));
 const addDays=(d,n)=>{const x=parseD(d);x.setDate(x.getDate()+n);return ymd(x)};
-function habitWeek(h,ws){ // % de días cumplidos en la semana que empieza el lunes ws (solo días desde su inicio y hasta hoy)
-  let el=0,ok=0;for(let i=0;i<7;i++){const d=addDays(ws,i);if(d>today()||d<(h.start||d)||hFrozen(d))continue;el++;if((((S.habitDays||{})[d]||{}).done||{})[h.id])ok++}
+const hFreq=h=>h.freq||'daily';
+const hTarget=h=>Math.max(1,+h.target||(hFreq(h)==='weekly'?3:hFreq(h)==='monthly'?4:1));
+function habitWeek(h,ws){ // cumplimiento de la semana que empieza el lunes ws
+  const f=hFreq(h);
+  if(f==='monthly')return {el:0,ok:0,pct:null};
+  let el=0,ok=0,cnt=0;
+  for(let i=0;i<7;i++){const d=addDays(ws,i);if(d>today()||d<(h.start||d))continue;if(hDone(d,h.id))cnt++;if(hFz(d,h.id))continue;el++;if(hDone(d,h.id))ok++}
+  if(f==='weekly'){if(ws>today()||addDays(ws,6)<(h.start||ws))return {el:0,ok:0,pct:null};const t=hTarget(h);return {el:t,ok:Math.min(cnt,t),pct:Math.round(Math.min(cnt,t)/t*100),cnt}}
   return {el,ok,pct:el?Math.round(ok/el*100):null}}
+function habitMonth(h,m){let c=0;Object.values(S.habitDays||{}).forEach(x=>{if(x&&String(x.id).startsWith(m)&&(x.done||{})[h.id])c++});return {cnt:c,t:hTarget(h),pct:Math.round(Math.min(c,hTarget(h))/hTarget(h)*100)}}
 const hDay=d=>(S.habitDays||{})[d]||{};
 const hFrozen=d=>!!hDay(d).frozen;
+const hFz=(d,id)=>hFrozen(d)||!!(hDay(d).fz||{})[id];
+const fzUsedWeek=(id,d)=>{const ws=ymd(monday(parseD(d)));for(let i=0;i<7;i++){if((hDay(addDays(ws,i)).fz||{})[id])return true}return false};
 const hDone=(d,id)=>!!(hDay(d).done||{})[id];
 const FREEZES=2; // días congelados por mes (viaje, enfermedad): no rompen la racha ni cuentan en el %
 const freezesLeft=()=>{const m=today().slice(0,7);return FREEZES-Object.values(S.habitDays||{}).filter(x=>x&&x.frozen&&String(x.id).startsWith(m)).length};
-function habitStreak(h){let n=0,d=today();if(!hDone(d,h.id))d=addDays(d,-1);
-  for(let i=0;i<400;i++){if(d<(h.start||d))break;if(hFrozen(d)){d=addDays(d,-1);continue}if(!hDone(d,h.id))break;n++;d=addDays(d,-1)}return n}
+function habitStreak(h){const f=hFreq(h);let n=0;
+  if(f==='weekly'){let ws=ymd(monday(new Date()));const r0=habitWeek(h,ws);if(r0.pct>=100)n++;ws=addDays(ws,-7);for(let i=0;i<200;i++){const r=habitWeek(h,ws);if(r.pct==null||r.pct<100)break;n++;ws=addDays(ws,-7)}return n}
+  if(f==='monthly'){let d=new Date();let m=ymd(d).slice(0,7);if(habitMonth(h,m).pct>=100)n++;for(let i=0;i<60;i++){d=new Date(d.getFullYear(),d.getMonth()-1,1);m=ymd(d).slice(0,7);if(m<(h.start||'').slice(0,7)||habitMonth(h,m).pct<100)break;n++}return n}
+  let d=today();if(!hDone(d,h.id))d=addDays(d,-1);
+  for(let i=0;i<400;i++){if(d<(h.start||d))break;if(hFz(d,h.id)){d=addDays(d,-1);continue}if(!hDone(d,h.id))break;n++;d=addDays(d,-1)}return n}
+const unit=h=>({weekly:'wk',monthly:'mo'})[hFreq(h)]||'d';
+// Congelado automático: si ayer faltó un hábito diario con racha de 2+ y no usó su congelado de esa semana, se protege la racha
+let afDone='';
+function autoFreeze(){if(readOnly()||afDone===today())return;afDone=today();const y=addDays(today(),-1);const day=hDay(y);let fz={...(day.fz||{})},ch=false;
+  habitList().filter(h=>hFreq(h)==='daily'&&(h.start||y)<y&&!hDone(y,h.id)&&!hFz(y,h.id)&&!fzUsedWeek(h.id,y)).forEach(h=>{
+    let n=0,d=addDays(y,-1);for(let i=0;i<60;i++){if(hFz(d,h.id)){d=addDays(d,-1);continue}if(!hDone(d,h.id))break;n++;d=addDays(d,-1)}
+    if(n>=2){fz[h.id]=true;ch=true}});
+  if(ch){put('habitDays',y,{...day,id:y,done:day.done||{},fz});toast('❄ Streak protected: yesterday was frozen automatically')}}
 function ring(pct,label){const r=34,c=2*Math.PI*r,v=Math.max(0,Math.min(100,pct));
   return `<svg viewBox="0 0 84 84" width="84" height="84" role="img" aria-label="${v}% done today"><circle cx="42" cy="42" r="${r}" fill="none" stroke="var(--line)" stroke-width="9"/><circle cx="42" cy="42" r="${r}" fill="none" stroke="${v>=100?'#3DD68C':'var(--blue)'}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${c*v/100} ${c}" transform="rotate(-90 42 42)"/><text x="42" y="47" text-anchor="middle" fill="currentColor" style="font:700 16px 'Space Grotesk',sans-serif">${label}</text></svg>`}
 function habitGrid(H){
   const t=today(),m=t.slice(0,7),n=new Date(+m.slice(0,4),+m.slice(5,7),0).getDate();
-  const cell=(d,x)=>{const fut=d>t,pre=d<(x.start||d);const fz=hFrozen(d),dn=hDone(d,x.id);
+  const cell=(d,x)=>{const fut=d>t,pre=d<(x.start||d);const fz=hFz(d,x.id),dn=hDone(d,x.id);
     const bg=fut||pre?'transparent':dn?'#3DD68C':fz?'#4C8DF6':'var(--line)';
     return `<i ${fut||pre||readOnly()?'':`data-hg="${d}|${esc(x.id)}"`} title="${d}" style="display:block;height:12px;border-radius:3px;background:${bg};${fut?'border:1px solid var(--line)':''};cursor:${fut||pre?'default':'pointer'}"></i>`};
   return `<div style="overflow-x:auto"><div style="display:grid;grid-template-columns:repeat(${n},minmax(7px,1fr));gap:2px;min-width:${n*9}px">${Array.from({length:n},(_,i)=>`<span class="muted" style="font-size:9px;text-align:center">${(i+1)%5===0||i===0?i+1:''}</span>`).join('')}</div>`+
-    H.map(x=>`<p class="muted" style="margin:8px 0 3px;font-size:13px">${esc(x.name.length>48?x.name.slice(0,46)+'…':x.name)} · 🔥 ${habitStreak(x)}</p><div style="display:grid;grid-template-columns:repeat(${n},minmax(7px,1fr));gap:2px;min-width:${n*9}px">${Array.from({length:n},(_,i)=>cell(m+'-'+pad(i+1),x)).join('')}</div>`).join('')+
-    `</div><p class="muted" style="font-size:12px;margin-top:6px"><span style="color:#3DD68C">■</span> done · <span style="color:#4C8DF6">■</span> frozen · <span style="opacity:.5">■</span> missed. Tap a past day to fix it.</p>`}
+    H.map(x=>`<p class="muted" style="margin:8px 0 3px;font-size:13px">${esc(x.name.length>48?x.name.slice(0,46)+'…':x.name)} · 🔥 ${habitStreak(x)}${unit(x)}${hFreq(x)!=='daily'?` · ${hFreq(x)==='weekly'?(habitWeek(x,ymd(monday(new Date()))).cnt||0)+'/'+hTarget(x)+' this week':habitMonth(x,m).cnt+'/'+hTarget(x)+' this month'}`:''}</p><div style="display:grid;grid-template-columns:repeat(${n},minmax(7px,1fr));gap:2px;min-width:${n*9}px">${Array.from({length:n},(_,i)=>cell(m+'-'+pad(i+1),x)).join('')}</div>`).join('')+
+    `</div><p class="muted" style="font-size:12px;margin-top:6px"><span style="color:#3DD68C">■</span> done · <span style="color:#4C8DF6">■</span> frozen · <span style="opacity:.5">■</span> missed. Tap a day: done → frozen (1 per habit a week) → missed.</p>`}
 function habitTrend(H){
   const ws=ymd(monday(new Date()));const wk=[7,6,5,4,3,2,1,0].map(w=>addDays(ws,-7*w));
   const v=wk.map(w=>{let el=0,ok=0;H.forEach(x=>{const r=habitWeek(x,w);el+=r.el;ok+=r.ok});return el?Math.round(ok/el*100):null});
@@ -1167,7 +1260,7 @@ function habitTrend(H){
   return `<div style="display:flex;align-items:flex-end;gap:6px;height:90px;margin:8px 0 2px;border-bottom:1px dashed var(--line);position:relative"><span class="muted" style="position:absolute;left:0;bottom:${70*0.9}px;font-size:10px">70%</span>${v.map((x,i)=>`<div style="flex:1;text-align:center"><div style="height:${x==null?0:Math.max(2,x*0.9)}px;background:${x>=70?'#3DD68C':'var(--blue)'};border-radius:4px 4px 0 0" title="${x??'-'}%"></div></div>`).join('')}</div>
     <div style="display:flex;gap:6px">${wk.map((w,i)=>`<span class="muted" style="flex:1;text-align:center;font-size:10px">${i===7?'now':esc(w.slice(8))+'/'+esc(w.slice(5,7))}</span>`).join('')}</div>`}
 function habitInstalled(h){const ws=ymd(monday(new Date()));let n=0;for(let w=1;w<=3;w++){const r=habitWeek(h,addDays(ws,-7*w));if(r.el>=5&&r.pct>=80)n++}return n===3}
-function habitSection(){
+function habitSection(full){
   const H=habitList(),d=today(),done=(((S.habitDays||{})[d]||{}).done)||{},ws=ymd(monday(new Date()));
   let h=`<h2>Habits</h2>`;
   if(!H.length)return h+`<p class="muted">Track your Personal Performance habits: one new area per week, at most 3 being installed at once.</p>${readOnly()?'':'<button class="big" id="hW1">Start Week 1 · Sleep</button><button class="ghost" id="hMan" style="width:100%;margin-top:6px">Add my own habits</button>'}`;
@@ -1177,8 +1270,9 @@ function habitSection(){
   h+=`<div class="row" style="gap:14px;margin:6px 0">${ring(fz?100:cur.length?Math.round(nd/cur.length*100):0,fz?'❄':nd+'/'+cur.length)}<div class="sp"><b>${fz?'Day frozen':nd===cur.length&&cur.length?'All done today':'Today'}</b><br><span class="muted">${fz?'Travel or sick day: streaks are safe.':'Best streak now: 🔥 '+Math.max(0,...cur.map(habitStreak))+' days'}</span><br>${readOnly()?'':`<button class="ghost" id="hFz" style="margin-top:4px" ${!fz&&fl<=0?'disabled':''}>${fz?'Unfreeze today':'❄ Freeze today ('+fl+' left this month)'}</button>`}</div></div>`;
   h+=`<div class="plan"><div class="row"><b>Today</b><span class="sp"></span><span class="muted">${nd}/${cur.length}</span></div>${cur.map(x=>{const inst=habitInstalled(x);return `<div class="row" style="padding:6px 0;border-top:1px solid var(--line)">
     <button class="ghost" data-hk="${esc(x.id)}" aria-pressed="${!!done[x.id]}" aria-label="Done" style="min-width:44px;font-size:18px">${done[x.id]?'✓':'○'}</button>
-    <span class="sp"><b>${esc(x.name)}</b><br><span class="muted">${esc(x.area||'')}${inst?' · installed ✓':''} · this week ${habitWeek(x,ws).pct??0}%</span></span></div>`}).join('')}</div>`;
+    <span class="sp"><b>${esc(x.name)}</b><br><span class="muted">${esc(x.area||'')}${inst?' · installed ✓':''} · 🔥 ${habitStreak(x)}${unit(x)} · ${hFreq(x)==='monthly'?habitMonth(x,d.slice(0,7)).cnt+'/'+hTarget(x)+' this month':hFreq(x)==='weekly'?(habitWeek(x,ws).cnt||0)+'/'+hTarget(x)+' this week':'this week '+(habitWeek(x,ws).pct??0)+'%'}</span></span></div>`}).join('')}</div>`;
   h+=`<div class="kpis"><div class="kpi"><b>${wp}%</b><span>adherence this week</span><div class="bar" style="grid-template-columns:1fr"><div><i class="${wp>=70?'g':''}" style="width:${wp}%"></i></div></div></div></div>`;
+  if(!full){if(!readOnly())h+=`<button class="big alt" data-tab="plan">Open dashboard ›</button>`;return h}
   h+=`<h3 style="margin:14px 0 4px">This month</h3>`+habitGrid(cur)+(habitTrend(cur)?`<h3 style="margin:14px 0 4px">Weekly trend</h3>`+habitTrend(cur):'');
   h+=`<p class="muted">${wp>=70?'On track: at 70% by Sunday you can add the next area.':'Goal: 70% this week before adding the next area.'} A habit counts as installed after 3 weeks at 80% or more.</p>`;
   if(!readOnly())h+=`<div class="two"><button class="big alt" id="hRep">Weekly review</button><button class="big alt" id="hMan">Manage habits</button></div>`;
@@ -1186,15 +1280,16 @@ function habitSection(){
 }
 function habitTick(id){if(readOnly())return;const d=today();const cur=(S.habitDays||{})[d]||{id:d,done:{}};const done={...cur.done};
   if(done[id])delete done[id];else done[id]=true;put('habitDays',d,{id:d,done});render()}
-function habitAdd(name,area){const id='h'+uid();put('habits',id,{id,name:name.slice(0,100),area,start:today(),order:Date.now()})}
+function habitAdd(name,area,freq,target){const id='h'+uid();put('habits',id,{id,name:name.slice(0,100),area,start:today(),order:Date.now(),...(freq&&freq!=='daily'?{freq,target:Math.max(1,target||1)}:{})})}
 function habitManage(){
   const H=habitList();const learning=H.filter(x=>!habitInstalled(x)).length;
-  modal(`<h3>Habits</h3><div class="list">${H.map(x=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="sp">${esc(x.name)}<br><span class="muted">${esc(x.area||'')} · since ${esc(fmtD(x.start))}${habitInstalled(x)?' · installed':''}</span></span><button class="ghost" data-hdel="${esc(x.id)}" aria-label="Remove">✕</button></div>`).join('')||'<p class="muted">No habits yet.</p>'}</div>
+  modal(`<h3>Habits</h3><div class="list">${H.map(x=>`<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><span class="sp">${esc(x.name)}<br><span class="muted">${esc(x.area||'')} · ${hFreq(x)==='daily'?'daily':hTarget(x)+'× '+(hFreq(x)==='weekly'?'week':'month')} · since ${esc(fmtD(x.start))}${habitInstalled(x)?' · installed':''}</span></span><button class="ghost" data-hdel="${esc(x.id)}" aria-label="Remove">✕</button></div>`).join('')||'<p class="muted">No habits yet.</p>'}</div>
   <p class="muted" style="margin-top:10px">${learning}/3 habits being installed.${learning>=3?' Wait until one is installed (3 weeks at 80%) before adding another.':''}</p>
-  <label for="hN">New habit</label><input id="hN" placeholder="e.g. 5 min breathing at 18:00"><label for="hA">Area</label><select id="hA">${AREAS.map(a=>`<option>${a}</option>`).join('')}</select>
+  <label for="hN">New habit</label><input id="hN" placeholder="e.g. 5 min breathing at 18:00"><div class="two"><div><label for="hA">Area</label><select id="hA">${AREAS.map(a=>`<option>${a}</option>`).join('')}</select></div><div><label for="hF">Frequency</label><select id="hF"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option></select></div></div><div id="hTw" hidden><label for="hT">Times per <span id="hTu">week</span></label><input id="hT" type="number" min="1" max="31" value="3"></div>
   <div class="two" style="margin-top:14px"><button class="big alt" id="hC">Close</button><button class="big" id="hS">Add</button></div>`);
   $('#hC').onclick=closeModal;
-  $('#hS').onclick=()=>{const n=$('#hN').value.trim();if(!n){$('#hN').focus();return}if(learning>=3&&!confirm('You already have 3 habits being installed. Add anyway?'))return;habitAdd(n,$('#hA').value);closeModal();toast('Habit added');render()};
+  $('#hF').onchange=()=>{const f=$('#hF').value;$('#hTw').hidden=f==='daily';$('#hTu').textContent=f==='weekly'?'week':'month';$('#hT').value=f==='weekly'?3:4};
+  $('#hS').onclick=()=>{const n=$('#hN').value.trim();if(!n){$('#hN').focus();return}if(learning>=3&&!confirm('You already have 3 habits being installed. Add anyway?'))return;habitAdd(n,$('#hA').value,$('#hF').value,+$('#hT').value);closeModal();toast('Habit added');render()};
   $('#modalBody').onclick=e=>{const b=e.target.closest('[data-hdel]');if(!b)return;e.stopPropagation();const x=S.habits[b.dataset.hdel];put('habits',x.id,{...x,deleted:true});habitManage();render()};
 }
 function habitReport(){
@@ -1300,7 +1395,7 @@ function saveSet(){
 }
 
 document.addEventListener('click',e=>{
-  const b=e.target.closest('button,[data-editm],[data-se],[data-eds],[data-hg],[data-ged]');if(!b)return;
+  const b=e.target.closest('button,[data-editm],[data-se],[data-eds],[data-hg],[data-ged],[data-ins]');if(!b)return;
   const d=b.dataset;
   if(d.tab){tab=d.tab;window.scrollTo(0,0);render();return}
   if(d.view){watch(d.view);drawWho();tab='prog';render();window.scrollTo(0,0);return}
@@ -1322,11 +1417,18 @@ document.addEventListener('click',e=>{
   if(d.del!==undefined){const a=active();const sets=[...a.sets];sets.splice(+d.del,1);put('sessions',a.id,{...a,sets});rEx();return}
   if(d.dels){confirmBox('Delete this session?','Delete',()=>{const s=S.sessions[d.dels];put('sessions',s.id,{...s,deleted:true});render()});return}
   if(d.hk){habitTick(d.hk);return}
+  if(d.pday){planDay=d.pday;render();return}
+  if(d.ins){insSel=d.ins;render();return}
+  if(d.dl){if(readOnly())return;const [k,v]=d.dl.split('|');const c=(S.dayLogs||{})[planDay]||{id:planDay};put('dayLogs',planDay,{...c,id:planDay,[k]:c[k]===+v?null:+v});render();return}
+  if(d.gs){if(readOnly())return;const [gid,i]=d.gs.split('|');const x=S.goals[gid];if(!x)return;const st=JSON.parse(JSON.stringify(x.steps||[]));st[+i].done=!st[+i].done;put('goals',gid,{...x,steps:st,done:x.done||(st.length&&st.every(z=>z.done))});render();return}
   if(d.tk){const x=S.tasks[d.tk];if(x){put('tasks',x.id,{...x,done:!x.done});render()}return}
   if(d.tkd){put('tasks',d.tkd,{id:d.tkd,deleted:true});render();return}
   if(d.gadd){goalEdit(null,d.gadd);return}
   if(d.ged){const x=S.goals[d.ged];if(x)goalEdit(x);return}
-  if(d.hg){if(readOnly())return;const [day,id]=d.hg.split('|');const cur=hDay(day);const done={...(cur.done||{})};if(done[id])delete done[id];else done[id]=true;put('habitDays',day,{...cur,id:day,done});render();return}
+  if(d.hg){if(readOnly())return;const [day,id]=d.hg.split('|');const cur=hDay(day);const done={...(cur.done||{})},fz={...(cur.fz||{})};
+    if(done[id]){delete done[id];if(!hFrozen(day)&&!fzUsedWeek(id,day))fz[id]=true;else if(!hFrozen(day))toast('This habit already used its freeze this week')}
+    else if(fz[id])delete fz[id];else done[id]=true;
+    put('habitDays',day,{...cur,id:day,done,fz});render();return}
   if(d.sall){suppAll(d.sall);return}
   if(d.sk){suppTick(d.sk);return}
   if(d.se){const x=S.supps[d.se];if(x)suppEdit(x);return}
@@ -1377,6 +1479,9 @@ document.addEventListener('click',e=>{
       fs.collection('invites').doc(em).set({name,by:me,at:Date.now()},{merge:true}).then(()=>makeCode(em),err=>toast('Could not invite: '+(err.code||err.message)));break}
     case 'hW1':WEEK1.forEach(([n,a])=>habitAdd(n,a));toast('Week 1 · Sleep started');render();break;
     case 'hFz':{const d=today();const cur=hDay(d);if(!cur.frozen&&freezesLeft()<=0){toast('No freezes left this month');break}put('habitDays',d,{...cur,id:d,done:cur.done||{},frozen:!cur.frozen});render();break}
+    case 'tCopy':{const y=addDays(planDay,-1);const src=taskList().filter(x=>taskDay(x)===y);if(!src.length){toast('No tasks yesterday');break}
+      const have=new Set(taskList().filter(x=>taskDay(x)===planDay).map(x=>x.title));let n=0;src.forEach(x=>{if(have.has(x.title))return;const id='t'+uid();put('tasks',id,{id,week:ymd(monday(parseD(planDay))),day:planDay,title:x.title,area:x.area||'',done:false,t:Date.now()+n});n++});toast(n+' tasks copied');render();break}
+    case 'cGo':askCoach();break;
     case 'aEd':areasEdit();break;
     case 'hMan':habitManage();break;
     case 'hRep':habitReport();break;

@@ -25,7 +25,7 @@ $in = json_decode(file_get_contents('php://input'), true);
 $token = $in['token'] ?? '';
 $img = $in['imagen'] ?? '';
 $modo = $in['modo'] ?? 'foto';
-if (!$token || (!in_array($modo, ['calcular', 'series']) && !$img)) fallo(400, 'Faltan datos');
+if (!$token || (!in_array($modo, ['calcular', 'series', 'coach']) && !$img)) fallo(400, 'Faltan datos');
 if (strlen($img) > 1500000) fallo(413, 'Imagen demasiado grande');
 
 // --- Verificar el token de Firebase (RS256, certificados públicos de Google) ---
@@ -82,6 +82,14 @@ if ($modo === 'detectar') {
     . '{"bloques": [{"ex_id": id from the list below that best matches the exercise said, or null if none, "nombre": exercise as said, "sets": [{"w": weight in kg (number, 0 for bodyweight; convert lb to kg), "r": reps (integer, or null if not said)}]}]}. Phrases like "this exercise" / "este ejercicio" mean the current exercise. '
     . 'If the person says "3 sets of 10 with 40 kg", output 3 identical sets. If no exercise is named, use ex_id "' . preg_replace('/[^A-Za-z0-9_]/', '', (string)($in['actual'] ?? '')) . '". Exercises:' . "\n" . implode("\n", $lista);
   $content = [['type' => 'text', 'text' => $texto]];
+} elseif ($modo === 'coach') {
+  $preg = mb_substr(trim((string)($in['pregunta'] ?? '')), 0, 500);
+  if ($preg === '') fallo(400, 'Faltan datos');
+  $datos = mb_substr(json_encode($in['datos'] ?? new stdClass(), JSON_UNESCAPED_UNICODE), 0, 12000);
+  $sistema = 'You are a warm, direct performance coach inside a personal habits app. Use ONLY the data given (habits with 30-day %, streaks, weekly tasks, goals with steps, daily energy/focus/motivation 1-5). '
+    . 'Answer in the language of the question, in at most 150 words, starting with what to do. Rules: max 3 new habits at a time; 70% weekly adherence before adding a new area; a habit is installed after 3 weeks at 80%. '
+    . 'Never give medical, medication or supplement dosage advice; suggest a professional for persistent symptoms. Reply ONLY with JSON: {"respuesta": "your answer"}.';
+  $content = [['type' => 'text', 'text' => "Question: " . $preg . "\nData: " . $datos]];
 } elseif ($modo === 'suplemento') {
   if (!preg_match('#^data:(image/(jpeg|png|webp));base64,(.+)$#', $img, $m)) fallo(400, 'Formato de imagen no válido');
   $sistema = 'You read supplement labels. Reply ONLY with valid JSON: {"nombre": product name in English (max 60 chars), "marca": brand or "", '
