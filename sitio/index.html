@@ -1086,8 +1086,31 @@ const WEEK1=[['Woke up at 7:30 (±30 min)','Sleep'],['Morning light in the first
 const habitList=()=>Object.values(S.habits||{}).filter(x=>x&&!x.deleted).sort((a,b)=>(a.start||'').localeCompare(b.start||'')||(a.order||0)-(b.order||0));
 const addDays=(d,n)=>{const x=parseD(d);x.setDate(x.getDate()+n);return ymd(x)};
 function habitWeek(h,ws){ // % de días cumplidos en la semana que empieza el lunes ws (solo días desde su inicio y hasta hoy)
-  let el=0,ok=0;for(let i=0;i<7;i++){const d=addDays(ws,i);if(d>today()||d<(h.start||d))continue;el++;if((((S.habitDays||{})[d]||{}).done||{})[h.id])ok++}
+  let el=0,ok=0;for(let i=0;i<7;i++){const d=addDays(ws,i);if(d>today()||d<(h.start||d)||hFrozen(d))continue;el++;if((((S.habitDays||{})[d]||{}).done||{})[h.id])ok++}
   return {el,ok,pct:el?Math.round(ok/el*100):null}}
+const hDay=d=>(S.habitDays||{})[d]||{};
+const hFrozen=d=>!!hDay(d).frozen;
+const hDone=(d,id)=>!!(hDay(d).done||{})[id];
+const FREEZES=2; // días congelados por mes (viaje, enfermedad): no rompen la racha ni cuentan en el %
+const freezesLeft=()=>{const m=today().slice(0,7);return FREEZES-Object.values(S.habitDays||{}).filter(x=>x&&x.frozen&&String(x.id).startsWith(m)).length};
+function habitStreak(h){let n=0,d=today();if(!hDone(d,h.id))d=addDays(d,-1);
+  for(let i=0;i<400;i++){if(d<(h.start||d))break;if(hFrozen(d)){d=addDays(d,-1);continue}if(!hDone(d,h.id))break;n++;d=addDays(d,-1)}return n}
+function ring(pct,label){const r=34,c=2*Math.PI*r,v=Math.max(0,Math.min(100,pct));
+  return `<svg viewBox="0 0 84 84" width="84" height="84" role="img" aria-label="${v}% done today"><circle cx="42" cy="42" r="${r}" fill="none" stroke="var(--line)" stroke-width="9"/><circle cx="42" cy="42" r="${r}" fill="none" stroke="${v>=100?'#3DD68C':'var(--blue)'}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${c*v/100} ${c}" transform="rotate(-90 42 42)"/><text x="42" y="47" text-anchor="middle" fill="currentColor" style="font:700 16px 'Space Grotesk',sans-serif">${label}</text></svg>`}
+function habitGrid(H){
+  const t=today(),m=t.slice(0,7),n=new Date(+m.slice(0,4),+m.slice(5,7),0).getDate();
+  const cell=(d,x)=>{const fut=d>t,pre=d<(x.start||d);const fz=hFrozen(d),dn=hDone(d,x.id);
+    const bg=fut||pre?'transparent':dn?'#3DD68C':fz?'#4C8DF6':'var(--line)';
+    return `<i ${fut||pre||readOnly()?'':`data-hg="${d}|${esc(x.id)}"`} title="${d}" style="display:block;height:12px;border-radius:3px;background:${bg};${fut?'border:1px solid var(--line)':''};cursor:${fut||pre?'default':'pointer'}"></i>`};
+  return `<div style="overflow-x:auto"><div style="display:grid;grid-template-columns:repeat(${n},minmax(7px,1fr));gap:2px;min-width:${n*9}px">${Array.from({length:n},(_,i)=>`<span class="muted" style="font-size:9px;text-align:center">${(i+1)%5===0||i===0?i+1:''}</span>`).join('')}</div>`+
+    H.map(x=>`<p class="muted" style="margin:8px 0 3px;font-size:13px">${esc(x.name.length>48?x.name.slice(0,46)+'…':x.name)} · 🔥 ${habitStreak(x)}</p><div style="display:grid;grid-template-columns:repeat(${n},minmax(7px,1fr));gap:2px;min-width:${n*9}px">${Array.from({length:n},(_,i)=>cell(m+'-'+pad(i+1),x)).join('')}</div>`).join('')+
+    `</div><p class="muted" style="font-size:12px;margin-top:6px"><span style="color:#3DD68C">■</span> done · <span style="color:#4C8DF6">■</span> frozen · <span style="opacity:.5">■</span> missed. Tap a past day to fix it.</p>`}
+function habitTrend(H){
+  const ws=ymd(monday(new Date()));const wk=[7,6,5,4,3,2,1,0].map(w=>addDays(ws,-7*w));
+  const v=wk.map(w=>{let el=0,ok=0;H.forEach(x=>{const r=habitWeek(x,w);el+=r.el;ok+=r.ok});return el?Math.round(ok/el*100):null});
+  if(v.filter(x=>x!=null).length<2)return '';
+  return `<div style="display:flex;align-items:flex-end;gap:6px;height:90px;margin:8px 0 2px;border-bottom:1px dashed var(--line);position:relative"><span class="muted" style="position:absolute;left:0;bottom:${70*0.9}px;font-size:10px">70%</span>${v.map((x,i)=>`<div style="flex:1;text-align:center"><div style="height:${x==null?0:Math.max(2,x*0.9)}px;background:${x>=70?'#3DD68C':'var(--blue)'};border-radius:4px 4px 0 0" title="${x??'-'}%"></div></div>`).join('')}</div>
+    <div style="display:flex;gap:6px">${wk.map((w,i)=>`<span class="muted" style="flex:1;text-align:center;font-size:10px">${i===7?'now':esc(w.slice(8))+'/'+esc(w.slice(5,7))}</span>`).join('')}</div>`}
 function habitInstalled(h){const ws=ymd(monday(new Date()));let n=0;for(let w=1;w<=3;w++){const r=habitWeek(h,addDays(ws,-7*w));if(r.el>=5&&r.pct>=80)n++}return n===3}
 function habitSection(){
   const H=habitList(),d=today(),done=(((S.habitDays||{})[d]||{}).done)||{},ws=ymd(monday(new Date()));
@@ -1095,10 +1118,13 @@ function habitSection(){
   if(!H.length)return h+`<p class="muted">Track your Personal Performance habits: one new area per week, at most 3 being installed at once.</p>${readOnly()?'':'<button class="big" id="hW1">Start Week 1 · Sleep</button><button class="ghost" id="hMan" style="width:100%;margin-top:6px">Add my own habits</button>'}`;
   const cur=H.filter(x=>(x.start||d)<=d);
   let el=0,ok=0;cur.forEach(x=>{const r=habitWeek(x,ws);el+=r.el;ok+=r.ok});const wp=el?Math.round(ok/el*100):0;
-  h+=`<div class="plan"><div class="row"><b>Today</b><span class="sp"></span><span class="muted">${cur.filter(x=>done[x.id]).length}/${cur.length}</span></div>${cur.map(x=>{const inst=habitInstalled(x);return `<div class="row" style="padding:6px 0;border-top:1px solid var(--line)">
+  const nd=cur.filter(x=>done[x.id]).length,fz=hFrozen(d),fl=freezesLeft();
+  h+=`<div class="row" style="gap:14px;margin:6px 0">${ring(fz?100:cur.length?Math.round(nd/cur.length*100):0,fz?'❄':nd+'/'+cur.length)}<div class="sp"><b>${fz?'Day frozen':nd===cur.length&&cur.length?'All done today':'Today'}</b><br><span class="muted">${fz?'Travel or sick day: streaks are safe.':'Best streak now: 🔥 '+Math.max(0,...cur.map(habitStreak))+' days'}</span><br>${readOnly()?'':`<button class="ghost" id="hFz" style="margin-top:4px" ${!fz&&fl<=0?'disabled':''}>${fz?'Unfreeze today':'❄ Freeze today ('+fl+' left this month)'}</button>`}</div></div>`;
+  h+=`<div class="plan"><div class="row"><b>Today</b><span class="sp"></span><span class="muted">${nd}/${cur.length}</span></div>${cur.map(x=>{const inst=habitInstalled(x);return `<div class="row" style="padding:6px 0;border-top:1px solid var(--line)">
     <button class="ghost" data-hk="${esc(x.id)}" aria-pressed="${!!done[x.id]}" aria-label="Done" style="min-width:44px;font-size:18px">${done[x.id]?'✓':'○'}</button>
     <span class="sp"><b>${esc(x.name)}</b><br><span class="muted">${esc(x.area||'')}${inst?' · installed ✓':''} · this week ${habitWeek(x,ws).pct??0}%</span></span></div>`}).join('')}</div>`;
   h+=`<div class="kpis"><div class="kpi"><b>${wp}%</b><span>adherence this week</span><div class="bar" style="grid-template-columns:1fr"><div><i class="${wp>=70?'g':''}" style="width:${wp}%"></i></div></div></div></div>`;
+  h+=`<h3 style="margin:14px 0 4px">This month</h3>`+habitGrid(cur)+(habitTrend(cur)?`<h3 style="margin:14px 0 4px">Weekly trend</h3>`+habitTrend(cur):'');
   h+=`<p class="muted">${wp>=70?'On track: at 70% by Sunday you can add the next area.':'Goal: 70% this week before adding the next area.'} A habit counts as installed after 3 weeks at 80% or more.</p>`;
   if(!readOnly())h+=`<div class="two"><button class="big alt" id="hRep">Weekly review</button><button class="big alt" id="hMan">Manage habits</button></div>`;
   return h;
@@ -1219,7 +1245,7 @@ function saveSet(){
 }
 
 document.addEventListener('click',e=>{
-  const b=e.target.closest('button,[data-editm],[data-se],[data-eds]');if(!b)return;
+  const b=e.target.closest('button,[data-editm],[data-se],[data-eds],[data-hg]');if(!b)return;
   const d=b.dataset;
   if(d.tab){tab=d.tab;window.scrollTo(0,0);render();return}
   if(d.view){watch(d.view);drawWho();tab='prog';render();window.scrollTo(0,0);return}
@@ -1241,6 +1267,7 @@ document.addEventListener('click',e=>{
   if(d.del!==undefined){const a=active();const sets=[...a.sets];sets.splice(+d.del,1);put('sessions',a.id,{...a,sets});rEx();return}
   if(d.dels){confirmBox('Delete this session?','Delete',()=>{const s=S.sessions[d.dels];put('sessions',s.id,{...s,deleted:true});render()});return}
   if(d.hk){habitTick(d.hk);return}
+  if(d.hg){if(readOnly())return;const [day,id]=d.hg.split('|');const cur=hDay(day);const done={...(cur.done||{})};if(done[id])delete done[id];else done[id]=true;put('habitDays',day,{...cur,id:day,done});render();return}
   if(d.sall){suppAll(d.sall);return}
   if(d.sk){suppTick(d.sk);return}
   if(d.se){const x=S.supps[d.se];if(x)suppEdit(x);return}
@@ -1290,6 +1317,7 @@ document.addEventListener('click',e=>{
     case 'invCode':{const name=$('#invN').value.trim(),em=$('#invE').value.trim().toLowerCase();if(!name||!em.includes('@')){toast('Enter name and email');break}
       fs.collection('invites').doc(em).set({name,by:me,at:Date.now()},{merge:true}).then(()=>makeCode(em),err=>toast('Could not invite: '+(err.code||err.message)));break}
     case 'hW1':WEEK1.forEach(([n,a])=>habitAdd(n,a));toast('Week 1 · Sleep started');render();break;
+    case 'hFz':{const d=today();const cur=hDay(d);if(!cur.frozen&&freezesLeft()<=0){toast('No freezes left this month');break}put('habitDays',d,{...cur,id:d,done:cur.done||{},frozen:!cur.frozen});render();break}
     case 'hMan':habitManage();break;
     case 'hRep':habitReport();break;
     case 'dict':dictate();break;
