@@ -29,3 +29,13 @@ App web para registrar entrenamientos de fuerza con sobrecarga progresiva, tenis
 ## Báscula (RunStar / Starfit)
 
 Entrada manual en «Peso y composición» o importación de CSV en Ajustes. Imágenes de ejercicios: Free Exercise DB (Unlicense).
+
+## Technique check (`sitio/technique/`)
+
+Módulo aparte: la persona graba una serie (o elige un vídeo) y recibe repeticiones, medidas y correcciones.
+
+- `engine.js` motor puro (filtro, repeticiones, medidas, informe) · `exercises.js` patrones, umbrales y `patternFor(nombre)` · `pose.js` MediaPipe · `app.js` pantallas · `embed.js` puente para la app · `review.php` segunda opinión de Claude (usa la misma clave privada).
+- El vídeo se analiza en el dispositivo. La CSP de `index.html` solo permite conexiones al propio dominio y así también bloquea la telemetría de MediaPipe. No añadir dominios a `connect-src`.
+- `vendor/` = @mediapipe/tasks-vision 1.5.0 (Apache 2.0). `models/` = Pose Landmarker lite (en vivo) y full (vídeo grabado).
+- Pruebas: `node pruebas/tecnica.test.mjs`.
+- Integración: `import { openTechnique, canCheck } from './technique/embed.js'` y `openTechnique({ exId, name, getToken, last, onResult })`. `onResult` recibe solo números; se puede guardar en `users/{uid}/technique` sin cambiar las reglas.

@@ -1,0 +1,15 @@
+AddType application/wasm .wasm
+AddType text/javascript .mjs
+AddType application/octet-stream .task
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE application/wasm
+</IfModule>
+# El motor y los modelos no cambian: se guardan en el teléfono y solo se bajan una vez.
+<IfModule mod_headers.c>
+  <FilesMatch "\.(wasm|task|woff2)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+  <FilesMatch "\.(php|mjs)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>
