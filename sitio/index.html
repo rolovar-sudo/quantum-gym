@@ -664,6 +664,26 @@ function tick(){
 
 /* ---------- Progreso ---------- */
 let progEx=null;
+let volWeek=null;
+function volByGroup(wk){const all=exAll();const G={};
+  sessList().filter(s=>weekKey(s.date)===wk).forEach(s=>(s.sets||[]).filter(x=>!x.warm).forEach(x=>{const e=all[x.ex]||{};const g=e.group||'Other';
+    const gg=G[g]=G[g]||{sets:0,reps:0,kg:0,bw:0,ex:{}};const ee=gg.ex[x.ex]=gg.ex[x.ex]||{name:e.name||'Exercise',sets:0,reps:0,kg:0,bw:0};
+    const r=+x.r||0,w=+x.w||0;[gg,ee].forEach(o=>{o.sets++;o.reps+=r;o.kg+=w*r;if(!w)o.bw+=r})}));
+  return G}
+function volSection(){
+  const cw=ymd(monday(new Date()));const wk=volWeek||cw;const G=volByGroup(wk),Gp=volByGroup(addDays(wk,-7));
+  const rows=Object.entries(G).sort((a,b)=>b[1].kg-a[1].kg||b[1].sets-a[1].sets);const tot=rows.reduce((a,[,g])=>a+g.kg,0);const totP=Object.values(Gp).reduce((a,g)=>a+g.kg,0);
+  const f=v=>kg(Math.round(v));const dl=(a,b)=>b?`<span style="font-size:12px;color:${a>=b?'#3DD68C':'#F5A623'}">${a>=b?'▲':'▼'} ${Math.abs(Math.round((a/b-1)*100))}%</span>`:'';
+  let h=`<h2>Volume by muscle group</h2><div class="row"><button class="ghost" data-volw="${addDays(wk,-7)}" aria-label="Previous week">‹</button><b class="sp" style="text-align:center">${wk===cw?'This week':'Week of '+esc(fmtD(wk))}</b><button class="ghost" data-volw="${addDays(wk,7)}" aria-label="Next week" ${wk>=cw?'disabled':''}>›</button></div>`;
+  if(!rows.length)return h+`<p class="muted">No work sets logged this week.</p>`;
+  h+=`<p style="margin:6px 0"><b style="font:700 24px 'Space Grotesk',sans-serif">${f(tot)} kg</b> <span class="muted">total (reps × weight)</span> ${dl(tot,totP)}<span class="muted" style="font-size:12px"> vs previous week</span></p>`;
+  const W8=Array.from({length:8},(_,i)=>addDays(wk,-7*(7-i))),H8=W8.map(w=>volByGroup(w));
+  const mini=g=>{const v=H8.map(x=>(x[g]||{}).kg||0),mx=Math.max(1,...v);return `<div style="display:flex;align-items:flex-end;gap:3px;height:34px;margin:6px 0 2px">${v.map((x,i)=>`<div title="${esc(fmtD(W8[i]))}: ${f(x)} kg" style="flex:1;height:${Math.max(2,x/mx*34)}px;background:${i===7?'var(--blue)':'#2A3B5C'};border-radius:3px 3px 0 0"></div>`).join('')}</div><div class="row muted" style="font-size:11px"><span>8 weeks ago</span><span class="sp"></span><span>${wk===cw?'this week':esc(fmtD(wk))}</span></div>`};
+  const trend4=g=>{const v=H8.map(x=>(x[g]||{}).kg||0);const a=v.slice(4).reduce((s,x)=>s+x,0),b=v.slice(0,4).reduce((s,x)=>s+x,0);return b?`<span class="muted" style="font-size:12px"> · last 4 weeks ${a>=b?'+':''}${Math.round((a/b-1)*100)}% vs the 4 before</span>`:''};
+  h+=rows.map(([g,v])=>{const pv=(Gp[g]||{}).kg||0;return `<details class="plan" style="padding:8px 12px"><summary style="cursor:pointer;list-style:none"><div class="row"><b class="sp">${esc(g)}</b><b>${f(v.kg)} kg</b>&nbsp;${dl(v.kg,pv)}</div><div class="bar" style="grid-template-columns:1fr;margin:4px 0"><div><i style="width:${tot?v.kg/tot*100:0}%"></i></div></div><span class="muted" style="font-size:13px">${v.sets} sets · ${v.reps} reps${v.bw?` · ${v.bw} bodyweight reps`:''} ${trend4(g)}</span>${mini(g)}<span class="muted" style="font-size:12px">Tap for exercises</span></summary>
+    <table style="width:100%;border-collapse:collapse;font-size:13px;margin-top:6px"><tr class="muted"><th style="text-align:left">Exercise</th><th style="text-align:right">Sets</th><th style="text-align:right">Reps</th><th style="text-align:right">kg</th></tr>${Object.values(v.ex).sort((a,b)=>b.kg-a.kg).map(e=>`<tr style="border-top:1px solid var(--line)"><td style="padding:4px 0">${esc(e.name)}</td><td style="text-align:right">${e.sets}</td><td style="text-align:right">${e.reps}</td><td style="text-align:right">${e.kg?f(e.kg):'BW'}</td></tr>`).join('')}</table></details>`}).join('');
+  h+=`<p class="muted" style="font-size:13px">Volume = reps × weight of every work set (warm-ups excluded). Each exercise counts for its main muscle group. Bodyweight sets (0 kg) add sets and reps but no kg.</p>`;
+  return h}
 function rProg(){
   $('#ttl').textContent='Progress';$('#sub').textContent='PRs, volume and trend per exercise.';
   const all=exAll();const used=[...new Set(sessList().flatMap(s=>(s.sets||[]).filter(x=>!x.warm).map(x=>x.ex)))].filter(id=>all[id]);
@@ -675,6 +695,7 @@ function rProg(){
   h+=`<h2>This week</h2><div class="kpis"><div class="kpi"><b>${cur.str}<small style="font-size:15px;color:var(--mut)"> / ${S.config.goalStrength}</small></b><span>strength sessions</span></div><div class="kpi"><b>${cur.cardio}<small style="font-size:15px;color:var(--mut)"> / ${S.config.goalCardio}</small></b><span>cardio & tennis</span></div><div class="kpi"><b>${cur.sets}</b><span>work sets</span></div><div class="kpi"><b>${kg(Math.round(cur.ton))}</b><span>kg lifted (weight × reps)</span></div></div>`;
   const gs=Object.entries(cur.groups).sort((a,b)=>b[1]-a[1]);
   if(gs.length){const mg=Math.max(9,...gs.map(g=>g[1]));h+=`<h3 style="margin-top:14px">Sets per muscle group this week</h3><p class="muted" style="margin:2px 0">Book guideline: 4–9 work sets per muscle group per session (p. 147).</p><div class="bars">`+gs.map(([g,n])=>`<div class="bar"><span>${esc(g)}</span><div><i class="${n>=4?'g':''}" style="width:${n/mg*100}%"></i></div><em>${n}</em></div>`).join('')+`</div>`}
+  h+=volSection();
   h+=`<h2>Weekly volume</h2><div class="bars">`+st.map(x=>`<div class="bar"><span>${parseD(x.w).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</span><div><i style="width:${x.ton/maxT*100}%"></i></div><em>${x.ton?kg(Math.round(x.ton/100)/10)+' t':'—'}</em></div>`).join('')+`</div>`;
   h+=`<h2>By exercise</h2>`;
   if(!used.length){h+=`<p class="muted">Once you log sets, you'll see each exercise's curve and your PRs here.</p>`;$('#v-prog').innerHTML=h;return}
@@ -1592,6 +1613,7 @@ document.addEventListener('click',e=>{
   if(d.del!==undefined){const a=active();const sets=[...a.sets];sets.splice(+d.del,1);put('sessions',a.id,{...a,sets});rEx();return}
   if(d.dels){confirmBox('Delete this session?','Delete',()=>{const s=S.sessions[d.dels];put('sessions',s.id,{...s,deleted:true});render()});return}
   if(d.hk){habitTick(d.hk);return}
+  if(d.volw){volWeek=d.volw;render();return}
   if(d.ovr){ovRange=+d.ovr;render();return}
   if(d.ovm){ovMet=d.ovm;render();return}
   if(d.pday){planDay=d.pday;render();return}
