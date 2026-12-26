@@ -112,7 +112,8 @@ export class Tracker {
     const med = median(this.reps.map(r => r.rom)), n = this.reps.length;
     // Sentarse, coger la barra o dejarla: primera o última "rep" muy corta. No cuenta.
     if (n >= 3) this.reps = this.reps.filter((r, i) => !((i === 0 || i === n - 1) && r.rom < 0.5 * med));
-    this.reps.forEach((r, i) => { r.n = i + 1; });
+    const view = viewOf(median(this.reps.map(r => r.width)));
+    this.reps.forEach((r, i) => { r.n = i + 1; r.view = view; r.checks = judge(this.ex, r); r.score = scoreOf(r.checks); });
     return this.reps;
   }
   #close() {
@@ -132,7 +133,8 @@ export class Tracker {
     this.state = 'rest'; this.hi = this.pk;
     const xs = fr.map(x => x.m.cx), walked = xs.length && Math.max(...xs) - Math.min(...xs) > median(fr.map(x => x.m.torso));
     if (rep.t1 - rep.t0 < 450 || rep.t1 - rep.t0 > 20000 || walked || fr.length < 4) return null;
-    rep.view = viewOf(median(fr.map(x => x.m.width)));
+    rep.width = median(fr.map(x => x.m.width));
+    rep.view = viewOf(median([...this.reps.map(r => r.width), rep.width])); // la vista es de la serie, no de cada repetición
     rep.deep = F.slice(this.loI, this.pkI + 1).filter(x => x.ok && this.sig(x) < lo + 0.3 * span); // fondo e inicio del regreso
     rep.checks = judge(this.ex, rep);
     rep.score = scoreOf(rep.checks);
