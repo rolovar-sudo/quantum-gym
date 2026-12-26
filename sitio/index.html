@@ -915,6 +915,9 @@ function nTargets(){
   return {n,w,bmr,kcal,prot,auto:!n.kcal&&!n.prot};
 }
 const mealList=d=>Object.values(S.meals).filter(m=>!m.deleted&&m.date===d).sort((a,b)=>(a.t||0)-(b.t||0));
+function freqMeals(d){const c={};Object.values(S.meals).filter(m=>!m.deleted&&m.name&&m.date<d&&daysBetween(m.date,d)<=45).forEach(m=>{const k=m.name.trim().toLowerCase();if(!c[k])c[k]={n:0,m};c[k].n++;if(m.date>c[k].m.date)c[k].m=m});
+  const have=new Set(mealList(d).map(m=>(m.name||'').trim().toLowerCase()));return Object.entries(c).filter(([k])=>!have.has(k)).sort((a,b)=>b[1].n-a[1].n).slice(0,8).map(([,v])=>v.m)}
+function mealCopy(m,d){const id=uid();const o={...m,id,date:d,t:Date.now()};delete o.photo;if(m.photo)o.photo=m.photo;put('meals',id,o)}
 function rNutri(){
   $('#ttl').textContent='Nutrition';$('#sub').textContent='Protein first, single-ingredient food.';
   const d=nDay||today();const T=nTargets();const ms=mealList(d);
@@ -926,7 +929,9 @@ function rNutri(){
   h+=`<div class="kpis"><div class="kpi"><b>${kg(Math.round(pr))} g</b><span>protein of ${T.prot?T.prot+' g':'—'}</span>${bar(pr,T.prot,'g')}</div><div class="kpi"><b>${kg(Math.round(kc))}</b><span>kcal of ${T.kcal?kg(T.kcal):'—'}</span>${bar(kc,T.kcal,'')}</div></div>`;
   if(T.kcal&&T.prot){const rp=Math.round(T.prot-pr),rk=Math.round(T.kcal-kc);
     h+=`<p style="margin:6px 0 10px">${rp>0?`<b>${rp} g protein</b> left`:`<b>Protein target met</b> ✓`} · ${rk>=0?`<b>${kg(rk)} kcal</b> left`:`<b>${kg(-rk)} kcal over</b>`}</p>`;}
-  if(!readOnly())h+=`<button class="big" id="addMeal">Log meal with photo</button>`;
+  if(!readOnly()){h+=`<button class="big" id="addMeal">Log meal with photo</button>`;
+    const fr=freqMeals(d);if(fr.length)h+=`<p class="muted" style="margin:8px 0 4px;font-size:13px">Quick add · tap to log again on ${d===today()?'today':esc(fmtD(d))}</p><div class="chips" style="margin-bottom:6px">${fr.map(m=>`<button type="button" data-qm="${esc(m.id)}">${esc(m.name)} <span class="muted">${m.prot!=null?kg(m.prot)+' g':''}</span></button>`).join('')}</div>`;
+    if(mealList(addDays(d,-1)).length)h+=`<button class="ghost" id="mCopyY" style="width:100%;margin-bottom:8px">Copy all of yesterday's meals</button>`}
   h+=ms.length?ms.map(m=>`<div class="meal">${m.photo?`<img src="${esc(m.photo)}" alt="">`:'<div class="ph"></div>'}<div class="sp" ${readOnly()?'':`data-editm="${esc(m.id)}" style="cursor:pointer"`}><b>${esc(m.slot||'')}${m.name?' · '+esc(m.name):''}</b><div class="muted">${m.prot!=null?kg(m.prot)+' g protein':''}${m.kcal!=null?' · '+kg(m.kcal)+' kcal':''}${readOnly()?'':' · <span style="color:var(--blue,#4C8DF6)">Edit</span>'}</div></div>${readOnly()?'':`<button class="ghost" data-delm="${esc(m.id)}" aria-label="Delete meal">✕</button>`}</div>`).join(''):`<p class="muted">No meals logged this day.</p>`;
   h+=suppSection(d);
   const pm=T.prot?Math.round(T.prot/T.n.meals):null,km=T.kcal?Math.round(T.kcal/T.n.meals/10)*10:null;
@@ -1641,6 +1646,7 @@ document.addEventListener('click',e=>{
   if(d.qx){qEdit(d.qx);return}
   if(d.qe!==undefined){const a=active();const x=a&&a.sets[+d.qe];if(x)qEdit(x.ex,+d.qe);return}
   if(d.qa){qAll([d.qa]);return}
+  if(d.qm){const m=S.meals[d.qm];if(m){mealCopy(m,nDay||today());toast(m.name+' logged');render()}return}
   if(d.volw){volWeek=d.volw;render();return}
   if(d.ovr){ovRange=+d.ovr;render();return}
   if(d.ovm){ovMet=d.ovm;render();return}
@@ -1715,6 +1721,7 @@ document.addEventListener('click',e=>{
     case 'fbIn':feedbackInbox();break;
     case 'qAllS':{const a=active();if(!a)break;const ids=[...new Set([...(a.exIds||[]),...(a.sets||[]).map(x=>x.ex)])];const n=ids.reduce((c,id)=>{const e=exAll()[id];return c+(e?Math.max(0,(e.sets||3)-(a.sets||[]).filter(x=>x.ex===id&&!x.warm).length):0)},0);
       confirmBox(`Log ${n} pending sets with the planned weight and reps? You can fix any set afterwards.`,'Log sets',()=>qAll(ids));break}
+    case 'mCopyY':{const dd=nDay||today();const have=new Set(mealList(dd).map(m=>(m.name||'').trim().toLowerCase()));const src=mealList(addDays(dd,-1)).filter(m=>!m.name||!have.has(m.name.trim().toLowerCase()));src.forEach((m,i)=>{const id=uid()+i;put('meals',id,{...m,id,date:dd,t:Date.now()+i})});toast(src.length+' meals copied');render();break}
     case 'tmR':teamData=null;render();break;
     case 'aEd':areasEdit();break;
     case 'hMan':habitManage();break;
