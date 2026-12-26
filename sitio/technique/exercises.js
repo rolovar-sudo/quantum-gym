@@ -74,7 +74,7 @@ export const PATTERNS = {
 for (const [id, p] of Object.entries(PATTERNS)) p.id = id;
 
 // Orden importante: lo específico primero. null = sin análisis todavía.
-const NEVER = /get-?up|pass through|sprint|jerk|snatch|\bcar\b|rickshaw|scapular|clock|plate movers|kneeling|exercise ball|ball leg|suspended|cross.?body|pull through|sled|guillotine/i;
+const NEVER = /get-?up|pass through|sprint|jerk|snatch|\bcar\b|rickshaw|scapular|clock|plate movers|kneeling (?!leg curl)|bayesian|exercise ball|ball leg|suspended|cross.?body|pull through|sled|guillotine/i;
 const RULES = [
   [/plank/i, n => /side|rotat|push|jump|reach|row/i.test(n) ? null : 'plank'],
   [/push-?ups?\b/i, n => /handstand|clap|plyo|one.?arm|triceps push-?down/i.test(n) ? null : 'pushup'],
@@ -90,7 +90,7 @@ const RULES = [
   [/pull-?down|pull-?ups?\b|chin-?ups?\b/i, n => /straight.?arm|one.?arm|rope climb/i.test(n) ? null : 'pulldown'],
   [/\brow(s|ing)?\b/i, n => /upright|rear.?delt|bodyweight|shotgun|to neck|machine cardio|stationary|renegade|erg|inverted/i.test(n) ? null : 'row'],
   [/(overhead|shoulder|military|arnold).*press|(seated|standing) (palms-in )?dumbbell press/i, n => /one.?arm|single|alternat|behind|bradford|tricep/i.test(n) ? null : 'press'],
-  [/(bench|floor|chest) press|dumbbell press/i, n => /behind|one.?arm|shoulder|tricep|standing|alternat|leg-over/i.test(n) ? null : 'bench'],
+  [/(bench|floor|chest) press|dumbbell press|iso-lateral (incline|decline) press/i, n => /behind|one.?arm|shoulder|tricep|standing|alternat|leg-over/i.test(n) ? null : 'bench'],
   [/curl/i, n => /wrist|finger|reverse.*wrist|leg|preacher|spider|concentration|lying|incline|neck|one.?arm|alternat|zottman|overhead/i.test(n) ? null : 'curl'],
 ];
 export function patternFor(name = '') {
