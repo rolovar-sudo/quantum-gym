@@ -33,6 +33,7 @@ body.wide .wrap{max-width:1360px}
 .dash{display:grid;gap:0 20px;grid-template-columns:1fr}
 @media(min-width:900px){.dash{grid-template-columns:repeat(2,minmax(0,1fr))}.dcard{background:var(--card);border-radius:18px;padding:4px 18px 16px;margin-top:16px}}
 @media(min-width:1300px){.dash{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.qrow{display:flex;flex-wrap:wrap;gap:6px;margin:-4px 0 12px;padding:0 2px}.qs{border:1px solid var(--line);background:var(--card);color:inherit;border-radius:10px;padding:8px 10px;font:600 14px Inter,sans-serif;min-height:40px;display:inline-flex;align-items:center;gap:6px;opacity:.6}.qs.on{background:#173B2A;border-color:#3DD68C;opacity:1}.qs.nx{border-color:var(--blue);background:#14305C;opacity:1}.qs.ed,.qs.all{opacity:1}
 .ovrings{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center}.ovr{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:13px}.ovr span{font-size:11px;line-height:1.3}
 @media(min-width:900px){.ov .ovhero,.ov .ovwide{grid-column:span 2}.ov .ovhero{background:linear-gradient(120deg,#0B2F66,#131C2E 60%)}}
 @media(min-width:1300px){.ov .ovwide{grid-column:span 2}}
@@ -592,11 +593,34 @@ function rHoy(){
   }else{
     const ids=[...new Set([...(a.exIds||[]),...(a.sets||[]).map(x=>x.ex)])];
     h+=ids.map(id=>{const e=all[id];if(!e)return'';const done=(a.sets||[]).filter(x=>x.ex===id&&!x.warm);const sg=suggest(id);
-      return `<div style="position:relative"><button class="ex" data-ex="${esc(id)}" style="padding-right:44px">${IMG.has(id)?`<img class="thumb" src="img/${id}-0.webp" alt="">`:(e.img?`<img class="thumb" src="${EXDB}${esc(e.img)}/0.jpg" alt="">`:e.photo?`<img class="thumb" src="${esc(e.photo)}" alt="">`:'')}<div class="sp"><div class="n">${esc(e.name)}</div><div class="s">${done.length?done.map(x=>kg(x.w)+'×'+x.r).join(' · '):(sg.first?'First time':'Target: '+esc(sg.txt))}</div><div class="dots">${Array.from({length:e.sets||3},(_,i)=>i).map(i=>`<i class="${i<done.length?'on':''}"></i>`).join('')}</div></div>${sg.up&&!done.length?'<span class="tag up">Go up</span>':''}${e.kind==='C'?'<span class="tag c">C</span>':'<span class="tag">A</span>'}</button><button class="ghost" data-rmex="${esc(id)}" aria-label="Remove from today" style="position:absolute;top:6px;right:4px;min-width:36px;padding:4px 8px">✕</button></div>`}).join('');
-    h+=`<button class="big alt" id="addEx">+ Add exercise (any muscle group)</button><button class="big alt" id="dict">🎙 Dictate sets</button><button class="big" id="finish">Finish session</button><button class="ghost" id="cancelS" style="width:100%">Discard session</button>`;
+      return `<div style="position:relative"><button class="ex" data-ex="${esc(id)}" style="padding-right:44px">${IMG.has(id)?`<img class="thumb" src="img/${id}-0.webp" alt="">`:(e.img?`<img class="thumb" src="${EXDB}${esc(e.img)}/0.jpg" alt="">`:e.photo?`<img class="thumb" src="${esc(e.photo)}" alt="">`:'')}<div class="sp"><div class="n">${esc(e.name)}</div><div class="s">${done.length?done.map(x=>kg(x.w)+'×'+x.r).join(' · '):(sg.first?'First time':'Target: '+esc(sg.txt))}</div><div class="dots">${Array.from({length:e.sets||3},(_,i)=>i).map(i=>`<i class="${i<done.length?'on':''}"></i>`).join('')}</div></div>${sg.up&&!done.length?'<span class="tag up">Go up</span>':''}${e.kind==='C'?'<span class="tag c">C</span>':'<span class="tag">A</span>'}</button><button class="ghost" data-rmex="${esc(id)}" aria-label="Remove from today" style="position:absolute;top:6px;right:4px;min-width:36px;padding:4px 8px">✕</button>${qRow(a,id)}</div>`}).join('');
+    h=h.replace('<div style="position:relative">','<p class="muted" style="margin:12px 0 4px;font-size:13px">Tap ✓ to log the next set as planned. ± changes weight or reps. Tap a done set to fix it. Tap the exercise for details.</p><div style="position:relative">');
+    h+=`<button class="big alt" id="qAllS">✓ Log everything pending as planned</button><button class="big alt" id="addEx">+ Add exercise (any muscle group)</button><button class="big alt" id="dict">🎙 Dictate sets</button><button class="big" id="finish">Finish session</button><button class="ghost" id="cancelS" style="width:100%">Discard session</button>`;
   }
   $('#v-hoy').innerHTML=h;
 }
+/* ---------- Registro rápido: un toque por serie ---------- */
+function qTarget(a,id){const e=exAll()[id];const done=(a.sets||[]).filter(x=>x.ex===id&&!x.warm);if(done.length){const l=done[done.length-1];return {w:l.w,r:l.r}}const sg=suggest(id)||{};return {w:sg.w||0,r:sg.r||(e?e.rmin:8),first:!!sg.first}}
+function qRow(a,id){const e=exAll()[id];const done=(a.sets||[]).map((x,i)=>({...x,i})).filter(x=>x.ex===id&&!x.warm);const goal=e.sets||3;const t=qTarget(a,id);
+  const chips=done.map(x=>`<button class="qs on" data-qe="${x.i}" aria-label="Edit set">✓ ${kg(x.w)}×${x.r}</button>`).join('')+Array.from({length:Math.max(0,goal-done.length)},(_,k)=>k===0?`<button class="qs nx" data-qd="${esc(id)}">${t.first&&!t.w?'Set weight ›':`${kg(t.w)}×${t.r} <b>✓</b>`}</button>`:`<span class="qs">${t.first&&!t.w?'—':`${kg(t.w)}×${t.r}`}</span>`).join('');
+  return `<div class="qrow">${chips}<button class="qs ed" data-qx="${esc(id)}" aria-label="Change weight or reps">±</button>${goal-done.length>1&&!(t.first&&!t.w)?`<button class="qs all" data-qa="${esc(id)}">All ✓</button>`:''}</div>`}
+function qLog(id,w,r){const a=active();if(!a)return;const ex=exAll()[id];const set={ex:id,w,r,t:Date.now()};
+  const pb=Math.max(prevBest(id,a.id),...(a.sets||[]).filter(x=>x.ex===id&&!x.warm).map(x=>e1rm(x.w,x.r)));
+  if(pb>0&&e1rm(w,r)>pb){set.pr=true;toast('New PR! '+kg(w)+' kg × '+r)}else toast(`${ex.name}: ${kg(w)} × ${r} ✓`);
+  put('sessions',a.id,{...a,sets:[...(a.sets||[]),set]});startRest(ex.kind==='C'?S.config.restC:S.config.restA);render()}
+function qEdit(id,idx){const a=active();const ex=exAll()[id];const cur=idx!=null?a.sets[idx]:qTarget(a,id);let w=cur.w||0,r=cur.r||ex.rmin;const st=ex.inc||2.5;
+  modal(`<h3>${esc(ex.name)}</h3><p class="muted">${idx!=null?'Edit this set':'Weight and reps for the next set'}</p>
+  <label>Weight (kg)</label><div style="display:flex;gap:8px;align-items:center"><button class="big alt" id="qWm" style="margin:0;width:64px">−</button><input id="qW" inputmode="decimal" value="${kg(w)}" style="text-align:center;font-size:22px;flex:1;min-width:0;margin:0"><button class="big alt" id="qWp" style="margin:0;width:64px">+</button></div>
+  <label>Reps</label><div style="display:flex;gap:8px;align-items:center"><button class="big alt" id="qRm" style="margin:0;width:64px">−</button><input id="qR" inputmode="numeric" value="${r}" style="text-align:center;font-size:22px;flex:1;min-width:0;margin:0"><button class="big alt" id="qRp" style="margin:0;width:64px">+</button></div>
+  <div class="two" style="margin-top:14px">${idx!=null?'<button class="big red" id="qDel">Delete set</button>':'<button class="big alt" id="qC">Cancel</button>'}<button class="big" id="qOk">${idx!=null?'Save':'Log set ✓'}</button></div>`);
+  const W=()=>Math.max(0,num($('#qW').value)),R=()=>Math.max(1,parseInt($('#qR').value)||1);
+  $('#qWm').onclick=()=>$('#qW').value=kg(Math.max(0,Math.round((W()-st)*100)/100));$('#qWp').onclick=()=>$('#qW').value=kg(Math.round((W()+st)*100)/100);
+  $('#qRm').onclick=()=>$('#qR').value=Math.max(1,R()-1);$('#qRp').onclick=()=>$('#qR').value=R()+1;
+  if($('#qC'))$('#qC').onclick=closeModal;
+  if($('#qDel'))$('#qDel').onclick=()=>{const s=[...a.sets];s.splice(idx,1);put('sessions',a.id,{...a,sets:s});closeModal();render()};
+  $('#qOk').onclick=()=>{if(idx!=null){const s=[...a.sets];s[idx]={...s[idx],w:W(),r:R()};put('sessions',a.id,{...a,sets:s});closeModal();render()}else{closeModal();qLog(id,W(),R())}}}
+function qAll(ids){const a=active();if(!a)return;const add=[];ids.forEach(id=>{const e=exAll()[id];if(!e)return;const t=qTarget(a,id);if(t.first&&!t.w)return;const done=(a.sets||[]).filter(x=>x.ex===id&&!x.warm).length;for(let k=done;k<(e.sets||3);k++)add.push({ex:id,w:t.w,r:t.r,t:Date.now()+k})});
+  if(!add.length){toast('Nothing pending with a known weight');return}put('sessions',a.id,{...a,sets:[...(a.sets||[]),...add]});toast(add.length+' sets logged as planned');render()}
 function rEx(){
   const all=exAll();const e=all[curEx];if(!e)return;const a=active();
   $('#exName').textContent=e.name;
@@ -1613,6 +1637,10 @@ document.addEventListener('click',e=>{
   if(d.del!==undefined){const a=active();const sets=[...a.sets];sets.splice(+d.del,1);put('sessions',a.id,{...a,sets});rEx();return}
   if(d.dels){confirmBox('Delete this session?','Delete',()=>{const s=S.sessions[d.dels];put('sessions',s.id,{...s,deleted:true});render()});return}
   if(d.hk){habitTick(d.hk);return}
+  if(d.qd){const a=active();const t=qTarget(a,d.qd);if(t.first&&!t.w){qEdit(d.qd);return}qLog(d.qd,t.w,t.r);return}
+  if(d.qx){qEdit(d.qx);return}
+  if(d.qe!==undefined){const a=active();const x=a&&a.sets[+d.qe];if(x)qEdit(x.ex,+d.qe);return}
+  if(d.qa){qAll([d.qa]);return}
   if(d.volw){volWeek=d.volw;render();return}
   if(d.ovr){ovRange=+d.ovr;render();return}
   if(d.ovm){ovMet=d.ovm;render();return}
@@ -1685,6 +1713,8 @@ document.addEventListener('click',e=>{
     case 'hpSet':helpOpen();break;
     case 'hpFb':helpOpen('fb');break;
     case 'fbIn':feedbackInbox();break;
+    case 'qAllS':{const a=active();if(!a)break;const ids=[...new Set([...(a.exIds||[]),...(a.sets||[]).map(x=>x.ex)])];const n=ids.reduce((c,id)=>{const e=exAll()[id];return c+(e?Math.max(0,(e.sets||3)-(a.sets||[]).filter(x=>x.ex===id&&!x.warm).length):0)},0);
+      confirmBox(`Log ${n} pending sets with the planned weight and reps? You can fix any set afterwards.`,'Log sets',()=>qAll(ids));break}
     case 'tmR':teamData=null;render();break;
     case 'aEd':areasEdit();break;
     case 'hMan':habitManage();break;
